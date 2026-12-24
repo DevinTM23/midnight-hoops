@@ -1,6 +1,6 @@
 import { botInputs, createBot, type Bot } from './bot.ts';
 import { clamp, COURT, MID } from './court.ts';
-import { createPlay, stepPlay, type Outcome, type PlayInput, type PlayState, type Skill } from './play.ts';
+import { createPlay, stepPlay, type Carry, type Outcome, type PlayInput, type PlayState, type Skill } from './play.ts';
 import { createRng, nextFloat, range, type Rng } from './rng.ts';
 import { TUNE } from './tuning.ts';
 
@@ -27,6 +27,8 @@ export interface Match {
   /** Who won the opening tip. */
   tip: 0 | 1;
   start: { x: number; y: number; fast: boolean; shotClock: number };
+  /** Set when a person steals the ball: the next possession starts from exactly here. */
+  carry: Carry | null;
   /** Free throws still to be taken, before anything else happens. */
   free: { slot: number; left: number; of: number } | null;
   over: boolean;
@@ -45,13 +47,15 @@ const fresh = (m: Match) => ({ x: 13, y: MID + range(m.rng, -2, 2), fast: false,
 
 export function createMatch(seed: number, sides: [Side, Side], seconds = 120): Match {
   const rng = createRng(seed), tip: 0 | 1 = nextFloat(rng) < 0.5 ? 0 : 1, lines = () => Array.from({ length: 5 }, newLine);
-  const m: Match = { rng, sides, quarterSeconds: seconds, score: [0, 0], byPeriod: [[0, 0]], lines: [lines(), lines()], fouls: [0, 0], period: 1, clock: 0, turn: tip, tip, start: { x: 9, y: MID, fast: false, shotClock: TUNE.shotClock }, free: null, over: false };
+  const m: Match = { rng, sides, quarterSeconds: seconds, score: [0, 0], byPeriod: [[0, 0]], lines: [lines(), lines()], fouls: [0, 0], period: 1, clock: 0, turn: tip, tip, start: { x: 9, y: MID, fast: false, shotClock: TUNE.shotClock }, carry: null, free: null, over: false };
   m.start = fresh(m);
   return m;
 }
 /** Sets up whatever comes next: a possession, or a free throw. */
 export function nextPlay(m: Match, o: PlayOptions): PlayState {
+  const carry = m.carry ?? undefined; m.carry = null;
   return createPlay({
+    carry,
     seed: Math.floor(nextFloat(m.rng) * 0x7fffffff), offense: m.sides[m.turn].players, defense: m.sides[other(m.turn)].players, x: m.start.x, y: m.start.y, fast: m.start.fast, shotClock: m.start.shotClock,
     assist: o.assist, aimSpeed: o.aimSpeed, quick: m.turn === 0 && o.quick, defend: m.turn === 1 && o.quick, free: m.free?.slot,
   });
@@ -104,13 +108,15 @@ export function playFinished(m: Match, s: PlayState): PlayReport {
     else if (o.type === 'foul' || kept) m.start = { x: 17, y: clamp(o.y, 3, COURT.width - 3), fast: false, shotClock: kept ? Math.max(3, s.shotClock) : Math.max(TUNE.secondClock, s.shotClock) };
     else {
       m.turn = them;
+      // The other side attacks the other way, so the court turns round.
+      if (s.guard && s.taker >= 5 && (o.type === 'stolen' || o.type === 'intercepted')) m.carry = { owner: s.taker - 5, players: s.players.map((_, i) => { const p = s.players[(i + 5) % 10]!; return { x: COURT.length - p.x, y: p.y, vx: -p.vx, vy: p.vy, stun: p.stun }; }) };
       const taken = o.type === 'stolen' || o.type === 'intercepted';
       m.start = taken || o.type === 'rebound' ? { x: clamp(COURT.length - o.x, 4, 16), y: clamp(o.y, 3, COURT.width - 3), fast: taken && nextFloat(m.rng) < 0.6, shotClock: TUNE.shotClock } : fresh(m);
     }
   }
   const report = (ended: number | null): PlayReport => ({ side, outcome: o.type, points: o.points, by, free, ended });
   if (m.free || timeLeft(m) > 0.3) return report(null);
-  const ended = m.period;
+  const ended = m.period; m.carry = null;
   if (ended >= 4 && m.score[0] !== m.score[1]) { m.over = true; return report(ended); }
   m.period++; m.clock = 0; m.fouls = [0, 0]; m.byPeriod.push([0, 0]);
   // The side that lost the tip starts the second and third quarters; overtime takes turns.

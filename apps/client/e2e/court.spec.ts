@@ -70,3 +70,8 @@ test('sound plays after a click, and can be turned off', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click(); await page.getByLabel('Sound').fill('0'); await expect(page.locator('#out-sound')).toHaveText('Off'); await page.getByRole('button', { name: 'Done' }).click();
   const before = await tones(); await page.getByRole('button', { name: 'Resume' }).click(); await page.waitForTimeout(1200); expect(await tones()).toBe(before);
 });
+test('after a steal nobody is moved and play does not stop', async ({ page }) => {
+  await begin(page);
+  const jump = await page.evaluate(() => { const g = (window as any).hoops.game, L = 28.65; for (let i = 0; i < 400000; i++) { if (g.mode === 'break' || g.mode === 'over') { if (g.mode === 'over') return null; g.advance(); } const was = g.play, side = g.side, me = side === 1 && was.guard && was.ball.state === 'held' ? was.players[was.guard.me] : null, owner = was.players[Math.max(0, was.ball.owner)]; if (me) { me.x = owner.x + 0.9; me.y = owner.y; me.stun = 0; } const at = was.players.map((p: any) => [p.x, p.y]); g.frame(1 / 60, side === 1 && i % 20 === 0 ? [{ action: 'gather', x: 0, y: 0 }] : []); if (g.play !== was && g.play.carried) return { mode: g.mode, side: g.side, far: Math.max(...g.play.players.map((p: any, k: number) => { const q = at[(k + 5) % 10]; return Math.hypot(L - p.x - q[0], p.y - q[1]); })) }; } return null; });
+  expect(jump).not.toBeNull(); expect(jump!.mode).toBe('live'); expect(jump!.side).toBe(0); expect(jump!.far).toBeLessThan(0.5); await expect(page.locator('#hint')).toHaveText('You stole it! Go!');
+});

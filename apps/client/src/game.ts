@@ -65,7 +65,10 @@ export class Game {
       inputs = []; this.debt -= TICK;
     }
     this.held = inputs;
-    if (this.play.outcome) this.settle();
+    if (!this.play.outcome) return;
+    this.settle();
+    // Your steal: straight on, from where everybody is.
+    if (this.match.carry) { const debt = this.debt; this.newPlay(); this.debt = debt; this.mode = 'live'; }
   }
 }
 /** Screen directions to court directions: the view is squashed, so undo that. */

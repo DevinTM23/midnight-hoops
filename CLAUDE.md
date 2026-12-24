@@ -25,6 +25,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - On defense T jumps, left arrow steals, right arrow switches player, N skips their possession. Your defender moves by themselves. Well-timed jumps and steals must help; mashing either must not.
 - The page opens with the intro (it ends on "Made by Devin"), then the main menu. No game is on screen until one is picked.
 - Stealing should be fairly easy when timed with a crossover or drive, at the owner's request.
+- When the player steals the ball, play runs straight on from the same spot (`Match.carry`): no pause, no reset, at the owner's request.
 - Pixel art, at the owner's request, and it must be sharp: `render.ts` draws on a small sheet in whole pixels (`pixels.ts`, no soft browser curves) and enlarges it by a whole number.
 - Players move at an easy pace; the owner found the first version too fast.
 - Four quarters of 2:00 real time (1 to 3 minutes in settings), then half-length overtimes. More than four fouls in a quarter means free throws.

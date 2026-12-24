@@ -10,6 +10,8 @@ export const flat = (n: number): Skill => ({ shooting: n, inside: n, passing: n,
 
 /** How a possession ended. `rebound` is a miss the other side picked up, `fouled` a foul on a missed shot, `foul` any other foul, and `missed` a free throw. */
 export interface Outcome { type: 'made' | 'rebound' | 'stolen' | 'intercepted' | 'charge' | 'out' | 'clock' | 'fouled' | 'foul' | 'missed' | 'horn'; points: 0 | 1 | 2 | 3; /** Free throws to come. */ free: number; /** The defender who fouled, or -1. */ fouler: number; /** Who scored or lost it. */ by: number; x: number; y: number }
+/** Everybody where they already are, when play runs straight on after a steal. In the new attack's ids and direction. */
+export interface Carry { players: readonly { x: number; y: number; vx: number; vy: number; stun: number }[]; owner: number }
 export interface PlaySetup {
   seed: number;
   /** Five each: point guard, shooting guard, small forward, power forward, center. */
@@ -27,6 +29,7 @@ export interface PlaySetup {
   /** A break after a steal: most of the defense is still getting back. */
   fast?: boolean;
   shotClock?: number;
+  carry?: Carry;
   /** A free throw by the attacker in this slot, with nobody in the way. */
   free?: number;
 }
@@ -83,6 +86,8 @@ export interface PlayState {
   event: { kind: Kind; tick: number; x: number; y: number } | null;
   /** Counts down after a basket, so the ball can be seen dropping through. */
   scored: number | null;
+  /** This possession ran straight on from a steal. */
+  carried: boolean;
   outcome: Outcome | null;
 }
 
@@ -96,7 +101,8 @@ export function createPlay(setup: PlaySetup): PlayState {
   const add = (team: 0 | 1, slot: number, x: number, y: number, skill: Skill) => { const p: Player = { id: players.length, team, slot, skill, x, y, vx: 0, vy: 0, z: 0, vz: 0, stun: 0, rest: 0 }; confine(p, 0.5); players.push(p); };
   START.forEach(([dx, dy], i) => add(0, i, x0 + dx + (i ? range(rng, -0.8, 0.8) : 0), i ? MID + dy + range(rng, -0.6, 0.6) : y0, clean(setup.offense?.[i])));
   START.forEach(([dx, dy], i) => add(1, i, setup.fast && i > 1 ? x0 - 3 + i : Math.max(x0 + dx + 4, 18 + i), MID + dy * 0.7, clean(setup.defense?.[i])));
-  const free = setup.free !== undefined, at = free ? clamp(Math.trunc(setup.free!), 0, 4) : 0;
+  const free = setup.free !== undefined, carry = free ? undefined : setup.carry, at = free ? clamp(Math.trunc(setup.free!), 0, 4) : carry ? clamp(Math.trunc(carry.owner), 0, 4) : 0;
+  carry?.players.forEach((q, i) => { const p = players[i]; if (!p) return; Object.assign(p, { x: q.x, y: q.y, vx: q.vx, vy: q.vy, stun: p.team === 0 ? 0 : Math.min(q.stun, 0.6) }); confine(p); });
   if (free) {
     // Shooter at the line, two teammates and three defenders along the lane, everyone else back
     const lane = (p: Player, i: number, side: number) => { p.x = HOOP.x - 0.6 - i * 1.15; p.y = MID + side * 2.8; };
@@ -106,7 +112,7 @@ export function createPlay(setup: PlaySetup): PlayState {
   return {
     tick: 0, time: 0, rng, assist: option(setup.assist, 1.5, 0, TUNE.assistMax), aimSpeed: option(setup.aimSpeed, 0.25, 0.05, 1), quick: setup.quick ?? false, free, guard: setup.defend && !free ? { me: 5, owner: 0, rest: 0 } : null,
     players, ball: { x: shooter.x + HAND, y: shooter.y, z: CARRY, vx: 0, vy: 0, vz: 0, owner: at, target: -1, last: at, age: 0, state: 'held' },
-    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, steer: { x: 0, y: 0 }, steered: false, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: 0.5, boards: [], taker: -1, event: null, scored: null, outcome: null,
+    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, steer: { x: 0, y: 0 }, steered: false, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: carry ? 1.2 : 0.5, boards: [], taker: -1, event: null, scored: null, carried: !!carry, outcome: null,
   };
 }
 

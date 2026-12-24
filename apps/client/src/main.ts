@@ -50,7 +50,7 @@ function tag() {
 let lastPlay: unknown = null, lastEvent: unknown = null, lastBounce = 0, lastBall = '', lastMode = '';
 function listen() {
   const { play, side, mode, match, report } = game, e = play.event, ball = play.ball.state;
-  if (play !== lastPlay) { lastPlay = play; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; }
+  if (play !== lastPlay) { lastPlay = play; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; if (play.carried) { cue('steal'); cue('cheer', 0.05); hint('You stole it! Go!', performance.now()); } }
   // The drawn ball meets the floor each time this sine wave crosses zero.
   const bounce = Math.floor((play.time * 7) / Math.PI); if (bounce !== lastBounce) { lastBounce = bounce; if (mode === 'live' && ball === 'held' && !play.meter && !play.finish && !play.free) cue('bounce'); }
   if (ball !== lastBall) { if (ball === 'pass') cue('pass'); lastBall = ball; }
@@ -164,7 +164,7 @@ function frame(now: number) {
   if (screen !== 'game') { if (screen === 'menu' || screen === 'pick') scene.draw(now); return; }
   game.frame((now - then) / 1000, gestures.poll(now)); then = now;
   // The ball changing ends: look at the other half straight away.
-  if (side !== game.side) { side = game.side; view.snap(); }
+  if (side !== game.side) { side = game.side; if (!game.play.carried) view.snap(); }
   view.pull = game.mode === 'live' ? gestures.pull() : null;
   const [us, them] = [teams[0].kit, teams[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); tag(); listen(); hud(now);
 }

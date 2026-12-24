@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BONUS, botInputs, createBot, clockText, createMatch, createPlay, flat, freeChance, HOOP, matchWinner, MID, nextPlay, periodSeconds, playFinished, simulate, stepMatch, stepPlay, totals, TUNE, type Match, type Outcome, type Side } from '../src/index.ts';
+import { BONUS, botInputs, createBot, clockText, COURT, createMatch, createPlay, flat, freeChance, HOOP, matchWinner, MID, nextPlay, periodSeconds, playFinished, simulate, stepMatch, stepPlay, totals, TUNE, type Match, type Outcome, type Side } from '../src/index.ts';
 
 const side = (n: number): Side => ({ players: Array(5).fill(flat(n)) }), options = { assist: 2, aimSpeed: 1 };
 const whole = (seed: number, a = 6, b = 6, seconds = 120) => { const m = createMatch(seed, [side(a), side(b)], seconds); let n = 0; while (!m.over && n++ < 900) { const s = nextPlay(m, options); simulate(m, s); playFinished(m, s); } return m; };
@@ -67,6 +67,20 @@ describe('skipping', () => {
       simulate(m, s, bot); expect(s.outcome).toEqual(watched.s.outcome); expect(s.shots).toEqual(watched.s.shots); checked++;
     }
     expect(checked).toBeGreaterThan(10);
+  });
+});
+describe('stealing the ball', () => {
+  /** Plays their possessions until the person's team takes the ball. */
+  const steal = () => { for (let i = 1; i < 200; i++) { const m = createMatch(i, [side(9), side(4)]); m.turn = 1; const s = nextPlay(m, { ...options, quick: true }), bot = createBot(i); while (!s.outcome) stepMatch(m, s, botInputs(bot, s), s.tick % 20 ? [] : [{ tick: s.tick, action: 'gather', x: 0, y: 0 }]); if (s.outcome.type === 'stolen' || s.outcome.type === 'intercepted') return { m, s }; } throw new Error('no steal'); };
+  it('runs straight on from where everybody is', () => {
+    const { m, s } = steal(), used = m.clock; playFinished(m, s); expect(m.turn).toBe(0); expect(m.clock).toBeCloseTo(used + s.time);
+    const next = nextPlay(m, { ...options, quick: true }); expect(next.carried).toBe(true); expect(next.ball.owner).toBe(s.taker - 5); expect(next.shotClock).toBe(TUNE.shotClock);
+    next.players.forEach((p, i) => { const was = s.players[(i + 5) % 10]!; expect(Math.abs(p.x - (COURT.length - was.x))).toBeLessThan(0.35); expect(Math.abs(p.y - was.y)).toBeLessThan(0.35); });
+    const bot = createBot(3); while (!next.outcome) stepMatch(m, next, botInputs(bot, next)); playFinished(m, next); expect(nextPlay(m, options).carried).toBe(false);
+  });
+  it('does not carry over a quarter break, or when the possession was skipped', () => {
+    const a = steal(); a.m.clock = a.m.quarterSeconds; playFinished(a.m, a.s); expect(a.m.period).toBe(2); expect(nextPlay(a.m, options).carried).toBe(false);
+    const b = steal(); b.s.guard = null; playFinished(b.m, b.s); expect(nextPlay(b.m, options).carried).toBe(false);
   });
 });
 describe('playing defense', () => {
