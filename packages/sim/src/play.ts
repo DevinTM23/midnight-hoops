@@ -1,7 +1,7 @@
 import { moveDefense, moveSupport } from './ai.ts';
 import { clamp, confine, COURT, dist, HOOP, isOut, isThree, MID, toHoop } from './court.ts';
 import { createRng, nextFloat, range, type Rng } from './rng.ts';
-import { contest, finishChance, finishKind, freeChance, greenZone, jumperChance, timingOf, type Timing } from './shot.ts';
+import { contest, finishChance, finishKind, freeChance, greenZone, inGreen, jumperChance, timingOf, type Timing } from './shot.ts';
 import { GRAVITY, TICK, TUNE } from './tuning.ts';
 
 /** What somebody is good at, each from 1 to 10. */
@@ -182,16 +182,16 @@ function gather(s: PlayState, c: Player) {
   // Leaping at the hoop from here; whoever is close now is who they have to beat.
   s.finish = { kind, t: 0, x: c.x, y: c.y, guarded: contest(s, c) }; s.move = null;
 }
-/** Lets a jump shot go. Mostly it matters how open they were when they went up; a late hand in the face counts a little. */
-function letGo(s: PlayState, c: Player, t: number) { if (s.free) { attempt(s, c, 'jumper', freeChance(c, t), timingOf(greenZone(s, c), t), 0); return; } const hand = 0.7 * s.meter!.guarded + 0.3 * contest(s, c); attempt(s, c, 'jumper', jumperChance(s, c, t, hand), timingOf(greenZone(s, c, s.meter!.guarded), t), hand); }
-function attempt(s: PlayState, c: Player, kind: ShotTry['kind'], chance: number, timing: Timing | null, guarded: number) {
+/** Lets a jump shot go. In the green, a person's shot always goes in and cannot be blocked. Mostly it matters how open they were when they went up; a late hand in the face counts a little. */
+function letGo(s: PlayState, c: Player, t: number) { if (s.quick && c.team === 0 && inGreen(s, c, t)) { attempt(s, c, 'jumper', 1, 'perfect', s.free ? 0 : 0.7 * s.meter!.guarded + 0.3 * contest(s, c), true); return; } if (s.free) { attempt(s, c, 'jumper', freeChance(c, t), timingOf(greenZone(s, c), t), 0); return; } const hand = 0.7 * s.meter!.guarded + 0.3 * contest(s, c); attempt(s, c, 'jumper', jumperChance(s, c, t, hand), timingOf(greenZone(s, c, s.meter!.guarded), t), hand); }
+function attempt(s: PlayState, c: Player, kind: ShotTry['kind'], chance: number, timing: Timing | null, guarded: number, sure = false) {
   const b = s.ball, foe = nearestFoe(s, c), near = dist(foe.x, foe.y, c.x, c.y), points = s.free ? 1 : kind === 'jumper' && isThree(c) ? 3 : 2;
   // A person who left the floor in time can get a hand on it, or a hand on the shooter.
   const me = s.guard ? s.players[s.guard.me]! : null, up = me !== null && me.stun <= 0 && me.z > 0.12 && dist(me.x, me.y, c.x, c.y) < TUNE.jumpAt, hard = kind === 'dunk' ? 0.5 : kind === 'jumper' ? 0.7 : 1;
   const swat = up && nextFloat(s.rng) < (TUNE.jumpBlock + TUNE.jumpBlockPer * me.skill.defense) * hard * (me.z > 0.45 ? 1 : 0.55);
-  const blocked = !s.free && (swat || (foe.stun <= 0 && near < TUNE.blockReach && nextFloat(s.rng) < (TUNE.block + TUNE.blockPer * foe.skill.defense) * (kind === 'dunk' ? 0.4 : kind === 'jumper' ? 0.4 : 1))), who = up ? me : foe;
+  const blocked = !sure && !s.free && (swat || (foe.stun <= 0 && near < TUNE.blockReach && nextFloat(s.rng) < (TUNE.block + TUNE.blockPer * foe.skill.defense) * (kind === 'dunk' ? 0.4 : kind === 'jumper' ? 0.4 : 1))), who = up ? me : foe;
   const fouled = !blocked && !s.free && nextFloat(s.rng) < (kind === 'jumper' ? TUNE.foulJumper : TUNE.foulFinish) * guarded + (up ? (me.z > 0.45 ? TUNE.jumpFoulGood : TUNE.jumpFoul) * hard : 0);
-  const setUp = s.chain.at(-2), from = !s.free && setUp !== undefined && setUp !== c.id && s.time - s.since < 3.2 ? setUp : -1, good = !blocked && nextFloat(s.rng) < chance - (up ? TUNE.jumpContest : 0);
+  const setUp = s.chain.at(-2), from = !s.free && setUp !== undefined && setUp !== c.id && s.time - s.since < 3.2 ? setUp : -1, good = sure || (!blocked && nextFloat(s.rng) < chance - (up ? TUNE.jumpContest : 0));
   s.shot = { by: c.id, kind, points, good, timing, contest: guarded, blocked, foe: who.id, fouled, from };
   s.shots.push(s.shot); s.meter = null; s.finish = null; s.move = null;
   Object.assign(b, { owner: -1, target: -1, last: c.id, age: 0 });

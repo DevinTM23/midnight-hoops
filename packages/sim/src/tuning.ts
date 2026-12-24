@@ -42,6 +42,8 @@ export const TUNE = {
   three: 0.215, threePer: 0.013, middle: 0.33, middlePer: 0.014, contest: 0.27,
   /** Added for a perfect release. */
   perfect: 0.36,
+  /** A person's shot let go in the green always goes in. Touching its edge counts, and it shrinks for shots from way out. */
+  greenEdge: 0.02, deepFrom: 9, deepShrink: 0.012, deepLeast: 0.01,
   /** Threes by a person: wider green, and better odds, but only when there is some space. */
   threeWide: 0.018, threeHelp: 0.07,
   layup: 0.66, layupPer: 0.018, layupContest: 0.37, dunk: 0.93, dunkContest: 0.3,

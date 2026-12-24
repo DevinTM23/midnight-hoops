@@ -1,4 +1,4 @@
-import { ARC, BOARD, COURT, greenZone, HOOP, MID, PAINT, passTarget, previewPass, reboundHero, type PlayState } from '@midnight-hoops/sim';
+import { ARC, BOARD, COURT, greenZone, inGreen, HOOP, MID, PAINT, passTarget, previewPass, reboundHero, type PlayState } from '@midnight-hoops/sim';
 import { box, digits, disc, ring, stroke } from './pixels.ts';
 import { sprite, type Kit, type Pose, type Look } from './sprites.ts';
 import { EXTRAS } from './looks.ts';
@@ -159,7 +159,7 @@ export class Renderer {
 
     if (holder && s.meter && !mirror) {
       // The meter: let go while the bar is in the green
-      const z = greenZone(s, holder), full = 40, x = X(holder.x) - 19, y = Y(holder.y) + 4, t = Math.min(1, s.meter.t), inside = t >= z.from && t <= z.to;
+      const z = greenZone(s, holder), full = 40, x = X(holder.x) - 19, y = Y(holder.y) + 4, t = Math.min(1, s.meter.t), inside = inGreen(s, holder, t);
       g.fillStyle = '#10183f'; block(x - 2, y - full - 2, 9, full + 4); g.fillStyle = '#46507e'; block(x, y - full, 5, full);
       const a = Math.round(z.from * full), c = Math.max(a + 2, Math.round(z.to * full));
       g.fillStyle = '#ffffff'; block(x, y - Math.round(t * full), 5, Math.round(t * full));

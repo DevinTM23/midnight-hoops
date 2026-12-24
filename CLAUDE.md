@@ -35,6 +35,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - Four quarters of 2:00 real time (1 to 3 minutes in settings), then half-length overtimes. More than four fouls in a quarter means free throws.
 - How open a shooter is gets judged mostly when the shot starts, so the green zone does not move during it.
 - Play carries on by itself between possessions. 3D scenes are for big moments only.
+- The player's shot always goes in, unblocked, when let go in the green or touching its edge (`inGreen`), at the owner's request. The computer's does not. From way out the green shrinks.
 - Open threes are easier for the player only (`threeWide`, `threeHelp`), at the owner's request. Help like this must never reach the computer.
 - Good timing must clearly beat bad timing, and nobody should score well by only driving or only shooting at once.
 - The owner has asked for fights, coins, packs, trades, photos and online play. Coins are earned by playing and never bought with money.

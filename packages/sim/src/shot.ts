@@ -14,8 +14,11 @@ const help = (s: PlayState, p: Player, guarded: number) => (s.quick && p.team ==
 export function greenZone(s: PlayState, p: Player, guarded = s.meter?.guarded ?? contest(s, p)): { from: number; to: number } {
   if (s.free) return freeZone(p);
   const half = Math.max(0.03, TUNE.greenBase + TUNE.greenPer * p.skill.shooting + TUNE.greenOpen * (1 - guarded) - TUNE.greenFar * Math.max(0, toHoop(p) - 5)) + TUNE.threeWide * help(s, p, guarded);
-  return { from: TUNE.green - half, to: TUNE.green + half };
+  const deep = s.quick && p.team === 0 ? Math.max(0, toHoop(p) - TUNE.deepFrom) : 0, size = deep ? Math.max(TUNE.deepLeast, half - TUNE.deepShrink * deep) : half;
+  return { from: TUNE.green - size, to: TUNE.green + size };
 }
+/** Whether letting go now counts as the green. For a person, touching the edge is enough. */
+export function inGreen(s: PlayState, p: Player, t: number): boolean { const z = greenZone(s, p), edge = s.quick && p.team === 0 ? Math.min(TUNE.greenEdge, (z.to - z.from) / 4) : 0; return t >= z.from - edge && t <= z.to + edge; }
 /** The green zone at the free-throw line, where nobody is in the way. */
 export const freeZone = (p: Player) => { const half = 0.055 + 0.0075 * p.skill.shooting; return { from: TUNE.green - half, to: TUNE.green + half }; };
 export const freeChance = (p: Player, t: number) => { const z = freeZone(p), off = Math.max(0, z.from - t, t - z.to); return off === 0 ? TUNE.free : TUNE.freeRough * Math.max(0.05, 1 - off / 0.35); };

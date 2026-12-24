@@ -63,3 +63,13 @@ describe('rebounds', () => {
   it('reward a person who jumps as the ball comes down, at both ends', () => { const own = share(false, true, true); expect(own).toBeGreaterThan(0.35); expect(own).toBeLessThan(0.6); expect(own).toBeGreaterThan(share(false, true, false) + 0.2); expect(share(true, false, true)).toBeGreaterThan(share(true, false, false) + 0.08); });
   it('do not give the computer the same help', () => { expect(share(false, false, true)).toBeLessThan(0.3); });
 });
+describe('the green', () => {
+  /** Shoots from `far` metres with a defender right there, letting go where `when` says. */
+  const shoot = (seed: number, far: number, quick: boolean, when: (z: { from: number; to: number }) => number, free = false) => {
+    const s = createPlay({ seed, quick, free: free ? 0 : undefined }); if (!free) { Object.assign(s.players[0]!, { x: HOOP.x - far, y: MID, vx: 0, vy: 0 }); Object.assign(s.players[5]!, { x: HOOP.x - far + 0.7, y: MID, vx: 0, vy: 0 }); } s.settle = 0;
+    stepPlay(s, [{ tick: s.tick, action: 'gather', x: 0, y: 0 }]); expect(s.meter).not.toBeNull(); const c = s.players[s.ball.owner]!; s.meter!.t = when(greenZone(s, c)); s.meter!.t -= 1e-9; stepPlay(s, [{ tick: s.tick, action: 'release', x: 0, y: 0 }]); return s.shots[0]!;
+  };
+  it('always goes in for a person: anywhere in it, guarded, from anywhere, and at the line', () => { for (let i = 1; i <= 150; i++) for (const far of [5, 8.2, 13]) for (const when of [(z: { from: number }) => z.from + 0.001, (z: { to: number }) => z.to - 0.001]) { expect(shoot(i, far, true, when)).toMatchObject({ good: true, blocked: false, timing: 'perfect' }); } for (let i = 1; i <= 60; i++) expect(shoot(i, 0, true, (z) => z.from, true).good).toBe(true); });
+  it('can still miss outside it, and the computer can miss inside it', () => { let out = 0, computer = 0; for (let i = 1; i <= 150; i++) { if (!shoot(i, 6, true, (z) => z.from - 0.1).good) out++; if (!shoot(i, 6, false, () => TUNE.green).good) computer++; } expect(out).toBeGreaterThan(70); expect(computer).toBeGreaterThan(40); });
+  it('is much smaller from way out', () => { const size = (far: number) => { const s = createPlay({ seed: 3, quick: true }); s.players[0]!.x = HOOP.x - far; const z = greenZone(s, s.players[0]!, 0); return z.to - z.from; }; expect(size(13)).toBeLessThan(size(8) / 2.5); });
+});
