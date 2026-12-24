@@ -29,6 +29,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - You wear your team's color; the computer's team is in white.
 - Five on five. In the rules every attack goes towards larger x; `render.ts` mirrors theirs, so your basket is always on the left.
 - Left arrow shoots (hold, let go in the green), right arrow passes, up and down cross over, W A S D is held to dribble anywhere (or to walk the defender), Shift bursts to the hoop, T is a power drive or a rebound jump.
+- Q spins, F is a pump fake, E is the special ability of whoever is controlled. Abilities (`abilities.ts`) belong to named players, one each, once per possession; the computer may use them too, but rarely.
 - On defense T jumps, left arrow steals, right arrow switches player, N skips their possession. Your defender moves by themselves. Well-timed jumps and steals must help; mashing either must not.
 - The page opens with the intro (a full-court buzzer beater, the team celebrating, the trophy, "Made by Devin"; it must not resemble the hockey one), then the main menu. No game is on screen until one is picked.
 - Stealing should be fairly easy when timed with a crossover or drive, at the owner's request.
@@ -44,4 +45,4 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - The owner has asked for fights, coins, packs, trades, photos and online play. Coins are earned by playing and never bought with money.
 
 ## Next
-Built: intro, menu, full games between real NBA teams, seasons with playoffs and a championship. Coins and packs are built. Agreed next, in order: being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.
+Built: intro, menu, full games between real NBA teams, seasons with playoffs and a championship. Coins and packs are built. Agreed next, in order: being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Then fights, then online play. Spin, pump fake and special abilities are built. Also wanted: 3D moments, player career. Keep the repo private once real names are in.

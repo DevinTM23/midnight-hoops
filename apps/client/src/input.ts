@@ -1,5 +1,5 @@
 /** Turns pointer movement into game actions. Vectors here are in screen directions, length 0 to 1. */
-export interface Gesture { action: 'aim' | 'cancel' | 'kick' | 'dodge' | 'gather' | 'release' | 'pass' | 'power'; x: number; y: number }
+export interface Gesture { action: 'aim' | 'cancel' | 'kick' | 'dodge' | 'gather' | 'release' | 'pass' | 'power' | 'spin' | 'fake' | 'special'; x: number; y: number }
 
 const SWIPE_MS = 150;
 const SWIPE_PX = 24;
@@ -47,7 +47,7 @@ export class Gestures {
   }
   key(x: number, y: number) { this.push('dodge', x, y); }
   /** A button: start a shot, let it go, pass, or lower a shoulder. Drops any pull in progress so letting go does not pass again. */
-  act(action: 'gather' | 'release' | 'pass' | 'power') { this.id = null; this.aiming = false; this.push(action); }
+  act(action: 'gather' | 'release' | 'pass' | 'power' | 'spin' | 'fake' | 'special') { this.id = null; this.aiming = false; this.push(action); }
 
   /** Actions since the last call. Call once per frame. */
   poll(t: number): Gesture[] {

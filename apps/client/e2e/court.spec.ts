@@ -40,6 +40,15 @@ test('W A S D walks the ball handler, and letting go stops them', async ({ page 
   const a = await where(); await page.keyboard.down('w'); await page.waitForTimeout(500); const b = await where(); await page.keyboard.up('w'); expect(b.y).toBeLessThan(a.y - 0.5);
   await page.waitForTimeout(100); expect((await where()).steer).toEqual({ x: 0, y: 0 });
 });
+test('the spin and the pump fake work from the keyboard, and stars show their ability', async ({ page }) => {
+  await page.getByRole('button', { name: 'Play a game' }).click(); await page.getByRole('button', { name: /New York Knicks/ }).click(); await expect(page.locator('.gift').first()).toContainText('Ankle breaker'); await page.getByRole('button', { name: 'Tip off' }).click(); await skipWalkOut(page);
+  for (const k of ['q', 'f', 'e']) { await page.keyboard.press(k); await page.waitForTimeout(150); } await expect(page.locator('#hud')).toContainText('NYK');
+});
+test('a special shot on a touch screen waits until the button is let go', async ({ page }, info) => {
+  test.skip(info.project.name === 'laptop', 'touch only');
+  await page.getByRole('button', { name: 'Play a game' }).click(); await page.getByRole('button', { name: /Golden State/ }).click(); await page.getByRole('button', { name: 'Tip off' }).click(); await skipWalkOut(page);
+  const button = page.locator('#special'); await expect(button).toHaveText('Deep three'); await page.waitForTimeout(1500); await button.hover(); await page.mouse.down(); await page.waitForTimeout(350); await expect(button).toBeVisible(); await expect(page.locator('#hint')).toContainText('Deep three'); await page.mouse.up(); await expect(button).toBeHidden();
+});
 test('escape pauses, and nothing moves until resumed', async ({ page }) => {
   await begin(page); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
   const a = await state(page); await page.waitForTimeout(300); expect((await state(page)).x).toBe(a.x); await page.getByRole('button', { name: 'Resume' }).click(); expect((await state(page)).mode).toBe('live');

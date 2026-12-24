@@ -1,6 +1,6 @@
 import { cardOf, CARDS, chanceOf, clubStrength, inTier, LADDER, newClub, openPack, overall, PACKS, parseClub, SPARE, strength, TEAMS, tierOf, TIERS, type Card, type Difficulty, type MyClub, type PackKind, type Pull, type Tier } from '@midnight-hoops/sim';
 import { h } from './dom.ts';
-import { levels, lineupEditor, swatch } from './pick.ts';
+import { giftOf, levels, lineupEditor, swatch } from './pick.ts';
 import { disc } from './pixels.ts';
 import { photo } from './photo.ts';
 import { kitOf } from './teams.ts';
@@ -11,7 +11,7 @@ type Tab = 'team' | 'packs' | 'games' | 'album';
 const button = (words: string, onclick: () => void, quiet = false, id?: string) => h('button', { type: 'button', class: quiet ? 'quiet' : null, id, onclick }, words);
 const coin = () => { const c = h('canvas', { width: 9, height: 9, class: 'coin', 'aria-hidden': 'true' }), g = c.getContext('2d')!; g.fillStyle = '#a87b12'; disc(g, 4, 4, 4, 4); g.fillStyle = '#ffd23f'; disc(g, 4, 4, 3, 3); g.fillStyle = '#fff0a0'; g.fillRect(3, 2, 1, 4); return c; };
 export const coins = (n: number) => h('span', { class: 'coins' }, coin(), n.toLocaleString('en-US'), h('span', { class: 'hidden-words' }, ' coins'));
-const face = (c: Card, more: Node | null = null) => { const p = c.person, t = tierOf(p); return h('div', { class: `card ${t}` }, h('span', { class: 'rate' }, h('b', {}, overall(p)), h('small', {}, p.pos)), photo(p, kitOf(c.team, true)), h('span', { class: 'name' }, p.name), h('small', {}, `${TEAMS[c.team]!.short}, ${NAMES[t]}`), more); };
+const face = (c: Card, more: Node | null = null) => { const p = c.person, t = tierOf(p); return h('div', { class: `card ${t}` }, h('span', { class: 'rate' }, h('b', {}, overall(p)), h('small', {}, p.pos)), photo(p, kitOf(c.team, true)), h('span', { class: 'name' }, p.name), giftOf(p), h('small', {}, `${TEAMS[c.team]!.short}, ${NAMES[t]}`), more); };
 
 /** Your own team: coins, packs, the album and games against all 30 teams. */
 export class ClubPage {

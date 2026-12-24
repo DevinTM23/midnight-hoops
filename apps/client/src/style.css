@@ -93,3 +93,5 @@ body:not([data-screen='game']) :is(#hud, #hint, #skip, #moves, #banner, #court) 
 .photo { display: block; object-fit: cover; aspect-ratio: 20 / 23; height: auto; flex: none; border-radius: 4px; background: #0d1436; } .card .photo { width: 100%; max-width: 116px; } .honor .photo { width: 64px; } #banner .honor .photo { width: 40px; } .race .photo { width: 34px; } #pick .person .who { display: flex; align-items: center; gap: 8px; text-align: left; } #pick .person .who > :is(.photo, .portrait) { width: 34px; max-height: 40px; object-fit: contain; } #pick .person .who > .photo { object-fit: cover; }
 .credits { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow: auto; font-size: 13px; line-height: 1.7; text-align: left; } .credits a { color: var(--gold); }
 .card .rate { z-index: 1; left: 4px; top: 4px; padding: 3px 6px; background: rgba(9,13,38,.88); border-radius: 3px; }
+#tag.gifted { color: var(--gold); } .gift { color: var(--gold); } #pick .who .gift { opacity: 1; }
+#moves { flex-wrap: wrap; justify-content: flex-end; }

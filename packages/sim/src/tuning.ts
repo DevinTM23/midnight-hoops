@@ -27,6 +27,15 @@ export const TUNE = {
   powerSpeed: 4.6, powerTime: 1.15, powerCooldown: 3, powerReach: 1,
   powerWin: 0.62, powerPer: 0.05, powerStun: 1.1, charge: 0.18,
 
+  // Spin move: chance to leave the defender behind. Pump fake: chance they jump at it
+  spinWin: 0.44, spinPer: 0.05, spinStun: 0.95, spinTime: 0.46, spinCooldown: 2.4, spinRun: 4.9, spinSide: 2.7,
+  fakeWin: 0.42, fakePer: 0.045, fakeStun: 0.95, fakeTime: 0.36, fakeCooldown: 2.6,
+
+  // Special abilities: how far out each works, and what it is worth
+  deepFar: 12.5, deepGreen: 0.055, deepChance: 0.1, fadeFar: 8.6, fadeGreen: 0.02, fadeChance: 0.1, hookFar: 5.4, hookGreen: 0.03, hookChance: 0.18,
+  posterFar: 5.4, posterChance: 0.94, posterTime: 0.72, posterStun: 1.5, euroFar: 5.2, euroChance: 0.9, euroTime: 0.72, euroSwing: 1.15,
+  anklesReach: 2.8, anklesStun: 1.6, dimeStun: 1, clampsAt: 2.1, clampsWin: 0.62, wallAt: 2.7, wallWin: 0.72,
+
   // Losing the ball
   stealReach: 0.95, stealRate: 0.02, stealPer: 0.005,
   pickReach: 0.65, pickBase: 0.02, pickPer: 0.013,

@@ -1,3 +1,4 @@
+import { abilityOf } from './abilities.ts';
 import type { Skill } from './play.ts';
 import type { Side } from './match.ts';
 import { clamp } from './court.ts';
@@ -40,4 +41,4 @@ export const strength = (team: number, l: Lineup = USUAL) => Math.round(fielded(
 /** How much better or worse the computer's players are than their ratings, out of 10. */
 export const DIFFICULTY = { easy: -1.5, normal: 0, hard: 1, pro: 2 } as const;
 export type Difficulty = keyof typeof DIFFICULTY;
-export function sideOf(people: readonly Person[], more = 0): Side { return { players: people.map(({ skill }) => { const out = { ...skill }; for (const k of Object.keys(out) as (keyof Skill)[]) out[k] = clamp(out[k] + more, 1, 10); return out; }) }; }
+export function sideOf(people: readonly Person[], more = 0): Side { return { players: people.map(({ skill }) => { const out = { ...skill }; for (const k of Object.keys(out) as (keyof Skill)[]) out[k] = clamp(out[k] + more, 1, 10); return out; }), special: people.map((p) => abilityOf(p.name)) }; }

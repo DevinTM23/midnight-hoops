@@ -131,6 +131,8 @@ export class Renderer {
       else if (has) pose = speed < 0.7 ? 'ball' : step ? 'ballA' : 'ballB';
       else if (p.team === 1 && holder && p.slot === holder.slot && speed < 2.1) pose = 'guard';
       else pose = speed < 0.7 ? 'stand' : step ? 'runA' : 'runB';
+      if (has && s.move?.kind === 'fake') pose = 'up';
+      if (has && s.move?.kind === 'spin') flip = Math.floor(s.move.left * 13) % 2 === 0;
       if (has && (s.meter || s.finish)) flip = false;
       if (mirror) flip = !flip;
       if (joy && p.team === 0 && p.slot === joy.slot) {
@@ -139,8 +141,11 @@ export class Renderer {
         pose = joy.style === 0 ? 'up' : joy.style === 1 ? (beat ? 'guard' : 'reach') : hops > 0.35 ? 'up' : 'stand'; if (joy.style !== 0) flip = beat;
       }
       const whose = (p.team === 0) === mirror ? 1 : 0, img = sprite(p.team === 0 ? attack : defense, this.people[whose]![p.slot]!, pose, flip, this.numbers[whose]![p.slot]!), x = Math.round(X(p.x) * D - img.width / 2), y = Math.round((Y(p.y) - high) * D) - img.height + 4;
+      // An ability lights up whoever uses it: gold sparks that rise round them
+      const lit = s.gift && s.gift.by === p.id ? (s.tick - s.gift.tick) / 60 : 9;
+      if (lit < 1.1) for (let i = 0; i < 16; i++) { const a = i * 2.4 + lit * 5, up = ((lit * 1.6 + i / 16) % 1) * 46; g.fillStyle = ['#ffd23f', '#ffffff', '#ff7a3a'][i % 3]!; g.fillRect(Math.round(X(p.x) * D + Math.cos(a) * 17), Math.round(Y(p.y) * D - up - Z(p.z) * D), 3, 3); }
       // Drives leave a trail.
-      if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power')) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * (mirror ? -1.3 : 1.3)), Math.round(y - p.vy * i)); g.globalAlpha = 1; }
+      if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power' || s.move?.kind === 'spin' || s.finish?.special)) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * (mirror ? -1.3 : 1.3)), Math.round(y - p.vy * i)); g.globalAlpha = 1; }
       g.drawImage(img, x, y);
       if ((has && !s.guard) || p === hero) { const ax = Math.round(X(p.x) * D), ay = y - (has && (s.meter || s.finish) ? 13 : 8); g.fillStyle = '#10183f'; for (let i = 0; i < 7; i++) g.fillRect(ax - 7 + i, ay - 1 + i, 15 - i * 2, 2); g.fillStyle = '#ffd23f'; for (let i = 0; i < 5; i++) g.fillRect(ax - 5 + i, ay + i, 11 - i * 2, 1); }
     } }));
@@ -165,7 +170,7 @@ export class Renderer {
       g.fillStyle = inside ? '#8dff7a' : '#2fbf4a'; block(x, y - c, 5, c - a);
       g.fillStyle = inside ? '#ffffff' : '#ffd23f'; block(x - 2, y - Math.round(t * full) - 1, 9, 2);
     }
-    if (e && ago < 14 && ['dunk', 'swish', 'power', 'crossed', 'block', 'steal'].includes(e.kind)) {
+    if (e && ago < 14 && ['dunk', 'swish', 'power', 'crossed', 'block', 'steal', 'spun', 'faked'].includes(e.kind)) {
       const r = 3 + ago * (e.kind === 'dunk' ? 1.8 : 0.9), high = e.kind === 'dunk' || e.kind === 'swish' ? Z(HOOP.z) : 8;
       g.fillStyle = e.kind === 'dunk' ? '#ffffff' : '#ffd23f'; for (let i = 0; i < 10; i++) { const q = (i / 10) * Math.PI * 2; block(X(e.x) + Math.cos(q) * r, Y(e.y) - high + Math.sin(q) * r, 2, 2); }
     }

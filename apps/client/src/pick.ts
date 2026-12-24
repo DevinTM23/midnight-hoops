@@ -1,4 +1,4 @@
-import { DIFFICULTY, lineupOr, overall, SLOT_CODES, squad, strength, TEAMS, USUAL, type Difficulty, type Lineup, type Person } from '@midnight-hoops/sim';
+import { ABILITIES, abilityOf, DIFFICULTY, lineupOr, overall, SLOT_CODES, squad, strength, TEAMS, USUAL, type Difficulty, type Lineup, type Person } from '@midnight-hoops/sim';
 import { h } from './dom.ts';
 import { photo } from './photo.ts';
 import { DEMO_KITS } from './sprites.ts';
@@ -24,6 +24,8 @@ export const teamGrid = (chosen: number | null, pick: (id: number) => void) => h
 export function options<T>(name: string, list: readonly (readonly [T, string])[], chosen: T, pick: (v: T) => void) { const row = h('div', { class: 'levels', role: 'group', 'aria-label': name }, ...list.map(([v, words]) => h('button', { type: 'button', 'aria-pressed': String(v === chosen), onclick: (e: Event) => { pick(v); for (const b of row.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, words))); return row; }
 export const levels = (chosen: Difficulty, pick: (d: Difficulty) => void) => options('Difficulty', LEVELS, chosen, pick);
 /** A team's players: pick two and they trade places. */
+/** Their special ability, with what it does on hover. */
+export const giftOf = (p: Person) => { const k = abilityOf(p.name); return k && h('small', { class: 'gift', title: ABILITIES[k].about }, `\u2605 ${ABILITIES[k].name}`); };
 export function lineupEditor(people: readonly Person[], from: Lineup, changed: (l: Lineup) => void) {
   const list = h('div', { class: 'squad' }), note = h('p', { role: 'status' }); let line = [...from], held: number | null = null;
   const tap = (i: number) => {
@@ -33,7 +35,7 @@ export function lineupEditor(people: readonly Person[], from: Lineup, changed: (
     }
     draw(); list.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus({ preventScroll: true });
   };
-  const row = (p: Person, i: number, slot: string) => h('button', { type: 'button', class: 'person', 'data-i': i, 'aria-pressed': String(held === i), onclick: () => tap(i) }, h('span', { class: 'slot' }, slot), h('span', { class: 'who' }, photo(p, DEMO_KITS.home), h('span', {}, p.name, h('small', {}, `#${p.no}  ${height(p.inches)}`))), ...(['shooting', 'inside', 'passing', 'defense', 'speed'] as const).map((k) => h('span', { class: 'stat' }, h('small', {}, k.slice(0, 3).toUpperCase()), Math.min(99, Math.round(p.skill[k] * 10)))), h('b', { title: 'Overall' }, overall(p)));
+  const row = (p: Person, i: number, slot: string) => h('button', { type: 'button', class: 'person', 'data-i': i, 'aria-pressed': String(held === i), onclick: () => tap(i) }, h('span', { class: 'slot' }, slot), h('span', { class: 'who' }, photo(p, DEMO_KITS.home), h('span', {}, p.name, h('small', {}, `#${p.no}  ${height(p.inches)}`), giftOf(p))), ...(['shooting', 'inside', 'passing', 'defense', 'speed'] as const).map((k) => h('span', { class: 'stat' }, h('small', {}, k.slice(0, 3).toUpperCase()), Math.min(99, Math.round(p.skill[k] * 10)))), h('b', { title: 'Overall' }, overall(p)));
   const draw = () => {
     list.replaceChildren(h('h2', {}, 'Starting five'), ...line.map((i, s) => row(people[i]!, i, SLOT_CODES[s]!)), h('h2', {}, 'Bench'), ...people.flatMap((p, i) => (line.includes(i) ? [] : [row(p, i, p.pos)])));
     note.textContent = held === null ? 'To make a change, tap a player, then who they swap with.' : `Now tap who ${people[held]!.name} swaps with.`;

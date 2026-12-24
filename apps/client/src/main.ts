@@ -1,5 +1,5 @@
 import './style.css';
-import { BONUS, clockText, clubFive, clubResult, gameCoins, MVP_COINS, TITLE_COINS, DIFFICULTY, finishDay, handler, nextRival, fielded, lineupOr, overall, matchWinner, periodName, seasonMatch, type Difficulty, type Season, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
+import { ABILITIES, BONUS, clockText, clubFive, clubResult, gameCoins, MVP_COINS, TITLE_COINS, DIFFICULTY, finishDay, handler, nextRival, fielded, lineupOr, overall, matchWinner, periodName, seasonMatch, type Difficulty, type Season, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
 import { byId as $ } from './dom.ts';
 import { Game } from './game.ts';
 import { Gestures } from './input.ts';
@@ -31,7 +31,11 @@ listenForStart(); apply(); bindSettings(dialog, settings, apply);
 const touch = matchMedia('(pointer: coarse)').matches;
 const text = (el: Node, s: string) => { if (el.textContent !== s) el.textContent = s; };
 /** What to call out during your possession, then during theirs. */
-const SAY: Partial<Record<Kind, readonly [string, string]>> = { perfect: ['Perfect release!', ''], early: ['Too early', ''], late: ['Too late', ''], crossed: ['Ankles!', 'They crossed you up!'], power: ['Bully ball!', ''], stopped: ['Stopped!', 'You held your ground!'], block: ['Blocked!', 'BLOCKED!'], rebound: ['Your rebound!', 'They got it back'], dunk: ['SLAM!', ''], reach: ['', 'Missed the steal'] };
+const SAY: Partial<Record<Kind, readonly [string, string]>> = { perfect: ['Perfect release!', ''], early: ['Too early', ''], late: ['Too late', ''], crossed: ['Ankles!', 'They crossed you up!'], power: ['Bully ball!', ''], stopped: ['Stopped!', 'You held your ground!'], block: ['Blocked!', 'BLOCKED!'], rebound: ['Your rebound!', 'They got it back'], dunk: ['SLAM!', ''], reach: ['', 'Missed the steal'], spun: ['Spun past them!', 'They spun past you!'], faked: ['They bit on the fake!', 'You bit on the fake!'], cannot: ['Too far away for that', 'Get closer for that'] };
+/** Whether the special key or button is down. */
+let using = false;
+/** The ability of whoever you control, if it is not spent. */
+function gift() { const { play, side, mode } = game, p = mode !== 'live' ? null : side ? (play.guard ? play.players[play.guard.me]! : null) : handler(play); return p?.special && !p.spent && !play.free && !!ABILITIES[p.special].defense === (side === 1) ? ABILITIES[p.special] : null; }
 const RESULT: Record<Exclude<Outcome['type'], 'made'>, readonly [string, string]> = { rebound: ['They got the rebound', 'Your rebound!'], stolen: ['Stolen!', 'You stole it!'], intercepted: ['Pass picked off', 'Picked off! Your ball'], charge: ['Charge! They were set', 'Charge! Your ball'], out: ['Out of bounds', 'Out! Your ball'], clock: ['Shot clock ran out', 'Shot clock! Your ball'], fouled: ['Fouled on the shot!', 'You fouled the shooter'], foul: ['They fouled you', 'Your foul'], missed: ['Missed it', 'They missed it'], horn: ['Horn!', 'Horn!'] };
 let heard: unknown = null, until = 0;
 function hint(words: string, now: number) { text($('hint'), words); until = now + 1100; }
@@ -43,8 +47,8 @@ function outcome(): string {
   return `${side ? `${what} by ${teams[1].five[o.by]!.last}` : `${what}! ${teams[0].five[o.by]!.last} +${o.points}`}${r.free && match.free ? ', and a foul!' : ''}`;
 }
 const lesson: readonly (readonly [string, string])[] = touch
-  ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
-  : [['W A S D', 'Dribble: hold to move your player anywhere'], ['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['Shift', 'Burst to the hoop'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'W A S D moves, T jumps to block, \u2190 steals, \u2192 switches player']];
+  ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Spin, Fake', 'Roll round a defender, or make them jump'], ['\u2605 Special', 'Some stars have one, once a possession. For shots, hold and let go in the green'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
+  : [['W A S D', 'Dribble: hold to move your player anywhere'], ['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['Shift', 'Burst to the hoop'], ['Q', 'Spin round a defender'], ['F', 'Pump fake, to make them jump'], ['E', 'Special ability \u2605 of some stars, once a possession. For shots, hold and let go in the green'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'W A S D moves, T jumps to block, \u2190 steals, \u2192 switches player']];
 const fillKeys = (list: HTMLElement, on: boolean) => list.replaceChildren(...(on ? lesson : []).flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
 const showLesson = (on: boolean) => fillKeys($('controls'), on);
 fillKeys($('help-keys'), true);
@@ -52,7 +56,7 @@ fillKeys($('help-keys'), true);
 /** The name of whoever you control, under their feet. */
 function tag() {
   const { play, side, mode } = game, p = mode !== 'live' ? null : side ? (play.guard ? play.players[play.guard.me]! : null) : handler(play), el = $('tag'); el.hidden = !p; if (!p) return;
-  text(el, teams[0].five[p.slot]!.last); const at = view.spot(p, side === 1); el.style.transform = `translate(-50%, 0) translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+  const own = gift(); text(el, own ? `${teams[0].five[p.slot]!.last} \u2605 ${own.name}${touch ? '' : ' (E)'}` : teams[0].five[p.slot]!.last); el.classList.toggle('gifted', !!own); const at = view.spot(p, side === 1); el.style.transform = `translate(-50%, 0) translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
 }
 /** Threes made, so that the celebrations take turns. */
 let threes = 0;
@@ -83,7 +87,7 @@ function hud(now: number) {
     text(el.querySelector('.code')!, t.short); el.title = t.name; el.querySelector<HTMLElement>('.swatch')!.style.background = t.color; text(el.querySelector('.score')!, String(m.score[n]));
     text(fouls, m.fouls[n] >= BONUS ? 'Bonus' : `Fouls ${m.fouls[n]}`); fouls.classList.toggle('bonus', m.fouls[n] >= BONUS); (fouls as HTMLElement).title = 'After 4 fouls in a quarter, every foul means free throws'; el.classList.toggle('ball', !m.over && side === n);
   });
-  if (play.event && play.event !== heard) { heard = play.event; const said = play.free ? '' : SAY[play.event.kind]?.[side]; if (said) hint(said, now); }
+  if (play.event && play.event !== heard) { heard = play.event; const said = play.free ? '' : play.event.kind === 'special' && play.gift ? `${teams[play.gift.by > 4 ? 1 - side : side]!.five[play.gift.by % 5]!.last}: ${ABILITIES[play.gift.kind].name}!` : SAY[play.event.kind]?.[side]; if (said) hint(said, now); }
   if (mode === 'result') { text($('hint'), outcome()); until = now + 200; }
   else if (live && play.free && !play.meter && held) { text($('hint'), `${defending ? 'Their free throw' : touch ? 'Free throw: hold Shoot' : 'Free throw: hold \u2190'} (${m.free!.of - m.free!.left + 1} of ${m.free!.of})`); until = now + 100; }
   else if (now > until || !live) text($('hint'), '');
@@ -91,6 +95,7 @@ function hud(now: number) {
   $('moves').hidden = !live || (play.free && defending);
   text(shoot, defending ? 'Steal' : 'Shoot'); text(pass, defending ? 'Switch' : 'Pass'); text(power, defending || loose ? 'Jump' : 'Power');
   shoot.disabled = defending ? (play.guard?.rest ?? 0) > 0 : !held; pass.disabled = play.free || (!defending && !held); power.disabled = play.free || (!defending && !loose && (!held || play.powerCooldown > 0));
+  { const own = gift(); $('special').hidden = !own && !using; /* Hiding it while held would let the shot go. */ if (own) text($('special'), own.name); for (const id of ['spin', 'fake'] as const) { const b = $<HTMLButtonElement>(id); b.hidden = defending || play.free; b.disabled = !held || (id === 'spin' ? play.spinCooldown : play.fakeCooldown) > 0; } }
   skip.hidden = !game.skippable;
   banner.hidden = live || mode === 'result';
   const key = `${mode}/${m.period}/${m.over}`;
@@ -147,6 +152,10 @@ const windUp = () => { if (game.mode === 'live' && !holding) { holding = true; g
 const letGo = () => { if (holding) { holding = false; gestures.act('release'); } };
 shoot.addEventListener('pointerdown', (e) => { shoot.setPointerCapture(e.pointerId); windUp(); });
 shoot.addEventListener('pointerup', letGo); shoot.addEventListener('pointercancel', letGo); addEventListener('blur', () => { letGo(); stand(); });
+/** Abilities that are shots are held and let go, like any other. */
+const useGift = () => { if (game.mode === 'live' && !using) { using = true; gestures.act('special'); } }, endGift = () => { if (using) { using = false; if (game.side === 0 && ABILITIES[game.play.gift?.kind ?? 'wall'].hold) gestures.act('release'); } };
+$('special').addEventListener('pointerdown', (e) => { $('special').setPointerCapture(e.pointerId); useGift(); }); for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('special').addEventListener(end, endGift); addEventListener('blur', endGift);
+for (const id of ['spin', 'fake'] as const) $(id).addEventListener('click', () => { $(id).blur(); gestures.act(id); });
 pass.addEventListener('click', () => { pass.blur(); gestures.act('pass'); }); power.addEventListener('click', () => { power.blur(); gestures.act('power'); });
 
 canvas.addEventListener('pointerdown', (e) => { if (game.mode !== 'live' || e.button !== 0) return; canvas.setPointerCapture(e.pointerId); gestures.down(e.pointerId, e.clientX, e.clientY, performance.now(), game.side === 1 || game.play.free ? undefined : view.grab(game.play, e.clientX, e.clientY)); });
@@ -166,10 +175,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft' || e.code === 'Space') { e.preventDefault(); windUp(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); gestures.act('pass'); }
   else if (e.code === 'KeyT') gestures.act('power');
+  else if (e.code === 'KeyQ') gestures.act('spin');
+  else if (e.code === 'KeyF') gestures.act('fake');
+  else if (e.code === 'KeyE') useGift();
   else if (e.code === 'KeyN') skipIt();
   else if (KEYS[e.code]) { e.preventDefault(); gestures.key(...KEYS[e.code]!); }
 });
-addEventListener('keyup', (e) => { if (walking.delete(e.code)) walk(); if (e.code === 'ArrowLeft' || e.code === 'Space') letGo(); });
+addEventListener('keyup', (e) => { if (walking.delete(e.code)) walk(); if (e.code === 'ArrowLeft' || e.code === 'Space') letGo(); if (e.code === 'KeyE') endGift(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { holding = false; stand(); gestures.cancel(); game.pause(); } });
 addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 

@@ -1,5 +1,5 @@
 import { clamp, dist, isThree, MID, toHoop } from './court.ts';
-import { handler, laneTo, nearestFoe, type Player, type PlayInput, type PlayState } from './play.ts';
+import { canUse, handler, laneTo, nearestFoe, type Player, type PlayInput, type PlayState } from './play.ts';
 import { createRng, nextFloat, range, type Rng } from './rng.ts';
 import { contest, finishChance, finishKind, jumperChance } from './shot.ts';
 import { TUNE } from './tuning.ts';
@@ -16,6 +16,8 @@ export function botInputs(bot: Bot, s: PlayState): PlayInput[] {
   if (s.meter) return s.meter.t >= bot.let ? act('release') : [];
   const shoot = () => { const slack = 0.39 - 0.018 * c.skill.shooting; bot.let = clamp(TUNE.green + (nextFloat(bot.rng) + nextFloat(bot.rng) - 1) * slack, 0.1, 0.99); return act('gather'); };
   if (s.free) { if (++bot.wait < 45) return []; bot.wait = 0; return shoot(); }
+  // Their own signature, now and then, when it would help
+  if (c.special && !c.spent && s.time > 1.2 && s.tick % 20 === 0 && canUse(s, c) && (c.special !== 'dime' || toHoop(c) < 10) && (c.special !== 'deep' || toHoop(c) < 9) && nextFloat(bot.rng) < 0.035) { shoot(); return act('special'); }
   const kind = finishKind(s, c);
   if (kind && (finishChance(s, c, kind) > 0.5 - clamp((12 - s.shotClock) * 0.02, 0, 0.2) || s.shotClock < 3)) return shoot();
   if (bot.owner !== c.id) { bot.owner = c.id; bot.wait = Math.floor(contest(s, c) < 0.45 && toHoop(c) < 9 ? range(bot.rng, 4, 14) : range(bot.rng, 22, 55)); }

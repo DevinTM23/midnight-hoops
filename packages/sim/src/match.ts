@@ -1,3 +1,4 @@
+import type { Ability } from './abilities.ts';
 import { botInputs, createBot, type Bot } from './bot.ts';
 import { clamp, COURT, MID } from './court.ts';
 import { createPlay, stepPlay, type Carry, type Outcome, type PlayInput, type PlayState, type Skill } from './play.ts';
@@ -5,7 +6,7 @@ import { createRng, nextFloat, range, type Rng } from './rng.ts';
 import { TUNE } from './tuning.ts';
 
 /** Five players: point guard, shooting guard, small forward, power forward, center. */
-export interface Side { players: readonly Skill[] }
+export interface Side { players: readonly Skill[]; /** Special abilities, in the same order. */ special?: readonly (Ability | null)[] }
 /** What one player did. */
 export interface Line { points: number; made: number; shots: number; threes: number; threeShots: number; free: number; freeShots: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; fouls: number }
 export const newLine = (): Line => ({ points: 0, made: 0, shots: 0, threes: 0, threeShots: 0, free: 0, freeShots: 0, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0 });
@@ -56,7 +57,7 @@ export function nextPlay(m: Match, o: PlayOptions): PlayState {
   const carry = m.carry ?? undefined; m.carry = null;
   return createPlay({
     carry,
-    seed: Math.floor(nextFloat(m.rng) * 0x7fffffff), offense: m.sides[m.turn].players, defense: m.sides[other(m.turn)].players, x: m.start.x, y: m.start.y, fast: m.start.fast, shotClock: m.start.shotClock,
+    seed: Math.floor(nextFloat(m.rng) * 0x7fffffff), offense: m.sides[m.turn].players, defense: m.sides[other(m.turn)].players, special: [m.sides[m.turn].special ?? [], m.sides[other(m.turn)].special ?? []], x: m.start.x, y: m.start.y, fast: m.start.fast, shotClock: m.start.shotClock,
     assist: o.assist, aimSpeed: o.aimSpeed, quick: m.turn === 0 && o.quick, defend: m.turn === 1 && o.quick, free: m.free?.slot,
   });
 }
