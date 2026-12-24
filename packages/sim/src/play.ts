@@ -261,7 +261,7 @@ function guardInput(s: PlayState, g: Guard, i: PlayInput) {
   if (i.action !== 'gather' || g.rest > 0) return;
   g.rest = TUNE.stealRest;
   if (!c || b.state !== 'held' || s.finish || dist(me.x, me.y, c.x, c.y) > TUNE.stealAt) { me.stun = 0.25; say(s, 'reach', me); return; }
-  const open = s.move ? 1.7 : 0.7;
+  const open = s.move ? 2.6 : 0.8;
   if (nextFloat(s.rng) < clamp(TUNE.stealTry + TUNE.stealTryPer * (me.skill.defense - c.skill.passing), 0.05, 0.5) * open) { s.taker = me.id; say(s, 'steal'); end(s, 'stolen', c.id); return; }
   if (nextFloat(s.rng) < TUNE.stealFoul) { say(s, 'foul'); end(s, 'foul', c.id, 0, 0, me.id); return; }
   me.stun = TUNE.stealStun; say(s, 'reach', me);

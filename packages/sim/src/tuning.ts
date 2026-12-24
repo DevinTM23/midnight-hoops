@@ -52,7 +52,7 @@ export const TUNE = {
   free: 0.94, freeRough: 0.72, freeLine: 4.57,
 
   // A person on defense
-  stealAt: 1.45, stealTry: 0.045, stealTryPer: 0.015, stealFoul: 0.2, stealStun: 1.15, fooled: 0.95, stealRest: 1,
+  stealAt: 1.7, stealTry: 0.13, stealTryPer: 0.02, stealFoul: 0.16, stealStun: 1.15, fooled: 0.95, stealRest: 1,
   jumpBlock: 0.24, jumpBlockPer: 0.025, jumpAt: 1.7, /** A late or early jump is the one that fouls. */
   jumpFoul: 0.12, jumpFoulGood: 0.03, jumpContest: 0.16, slide: 4.8,
 

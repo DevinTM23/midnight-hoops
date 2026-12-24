@@ -3,10 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 const state = (page: Page) => page.evaluate(() => { const g = (window as any).hoops.game; return { mode: g.mode, side: g.side, period: g.match.period, over: g.match.over, x: g.play.players[0].x }; });
 /** Has the computer play on until something is true. `where` is run in the page. */
 const playOn = (page: Page, where: string) => page.evaluate((test) => { const g = (window as any).hoops.game, done = new Function('g', `return ${test}`); for (let i = 0; i < 400000 && !done(g); i++) g.frame(1 / 60, []); return done(g); }, where);
+const skipIntro = async (page: Page) => { await page.getByRole('button', { name: 'Skip intro' }).click(); await expect(page.locator('#opening')).toHaveCount(0); };
 let errors: string[] = [];
-test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto('/?seed=7'); });
+test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto('/?seed=7'); await skipIntro(page); });
 test.afterEach(() => { expect(errors).toEqual([]); });
-const begin = (page: Page) => page.getByRole('button', { name: 'Start' }).click();
+const begin = (page: Page) => page.getByRole('button', { name: 'Play a game' }).click();
 
 test('hold and let go takes a jump shot', async ({ page }) => {
   await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.players[g.play.ball.owner].x > 17.5")).toBe(true);
@@ -22,7 +23,7 @@ test('a whole game, from the tip to the box score and a new game', async ({ page
   await begin(page);
   for (let i = 0; i < 12; i++) { expect(await playOn(page, "g.mode === 'break' || g.mode === 'over' || (g.play.free && g.side === 0 && g.mode === 'live')")).toBe(true); const s = await state(page); if (s.mode === 'over') break; if (s.mode === 'live') { await page.evaluate(() => { const g = (window as any).hoops.game; g.play.players[g.play.ball.owner]; g.frame(1 / 60, [{ action: 'gather', x: 0, y: 0 }]); }); i--; continue; } const go = page.getByRole('button', { name: /^Start (the|overtime)/ }); await expect(go).toBeVisible(); await expect(page.locator('#sheet table')).toHaveCount(3); await go.click(); }
   expect((await state(page)).over).toBe(true); await expect(page.locator('#clock')).toHaveText('Final'); await expect(page.locator('#title')).toHaveText(/You (win!|lose)/);
-  const again = page.getByRole('button', { name: 'Play again' }); await again.scrollIntoViewIfNeeded(); await again.click(); expect((await state(page)).mode).toBe('ready'); await expect(page.locator('#home-side .score')).toHaveText('0');
+  const again = page.getByRole('button', { name: 'Play again' }); await again.scrollIntoViewIfNeeded(); await again.click(); expect((await state(page)).mode).toBe('live'); await expect(page.locator('#home-side .score')).toHaveText('0');
 });
 test('W A S D walks the ball handler, and letting go stops them', async ({ page }) => {
   await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.time > 0.5")).toBe(true);
@@ -36,9 +37,19 @@ test('escape pauses, and nothing moves until resumed', async ({ page }) => {
 });
 test('settings pause the game and are remembered', async ({ page }) => {
   await begin(page); await page.getByRole('button', { name: 'Settings' }).click(); expect((await state(page)).mode).toBe('paused'); await page.getByLabel('Show magnet circles').uncheck(); await page.getByRole('button', { name: 'Done' }).click();
-  await page.reload(); await page.getByRole('button', { name: 'Settings' }).click(); await expect(page.getByLabel('Show magnet circles')).not.toBeChecked();
+  await page.reload(); await skipIntro(page); await page.locator('#menu').getByRole('button', { name: 'Settings' }).click(); await expect(page.getByLabel('Show magnet circles')).not.toBeChecked();
 });
-test('everything fits on the screen', async ({ page }) => {
-  const start = page.getByRole('button', { name: 'Start' }); await start.scrollIntoViewIfNeeded(); await expect(start).toBeInViewport({ ratio: 1 }); await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+test('the menu fits on the screen, and the scoreboard waits for a game', async ({ page }) => {
+  await expect(page.locator('#hud')).toBeHidden(); for (const name of ['Play a game', 'How to play', 'Settings', 'Watch the intro']) await expect(page.locator('#menu').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'How to play' }).click(); await expect(page.locator('#help')).toBeVisible(); await page.getByRole('button', { name: 'Done' }).click();
+  await begin(page); await expect(page.locator('#hud')).toBeVisible(); expect((await state(page)).mode).toBe('live'); await expect(page.locator('#open-settings')).toBeInViewport({ ratio: 1 });
+});
+test('a paused game can be left for the menu, and the next one starts fresh', async ({ page }) => {
+  await begin(page); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Main menu' }).click(); await expect(page.locator('#menu')).toBeVisible(); await expect(page.locator('#hud')).toBeHidden();
+  await begin(page); const s = await state(page); expect(s.mode).toBe('live'); expect(s.period).toBe(1);
+});
+test('the intro can be watched again, and any key skips it', async ({ page }) => {
+  await page.getByRole('button', { name: 'Watch the intro' }).click(); await expect(page.locator('#splash3d')).toBeVisible({ timeout: 8000 }); await page.waitForTimeout(500);
+  await page.keyboard.press('Enter'); await expect(page.locator('#opening')).toHaveCount(0); await expect(page.locator('#menu')).toBeVisible();
 });

@@ -3,9 +3,11 @@ import { BONUS, clockText, matchWinner, periodName, type Kind, type Outcome } fr
 import { byId as $ } from './dom.ts';
 import { Game } from './game.ts';
 import { Gestures } from './input.ts';
+import { MenuScene } from './menu.ts';
 import { Renderer } from './render.ts';
 import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
+import { playOpening } from './splash.ts';
 import { TEAMS } from './teams.ts';
 
 const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
@@ -32,7 +34,9 @@ function outcome(): string {
 const lesson: readonly (readonly [string, string])[] = touch
   ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
   : [['W A S D', 'Dribble: hold to move your player anywhere'], ['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['Shift', 'Burst to the hoop'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'W A S D moves, T jumps to block, \u2190 steals, \u2192 switches player']];
-const showLesson = (on: boolean) => $('controls').replaceChildren(...(on ? lesson : []).flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
+const fillKeys = (list: HTMLElement, on: boolean) => list.replaceChildren(...(on ? lesson : []).flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
+const showLesson = (on: boolean) => fillKeys($('controls'), on);
+fillKeys($('help-keys'), true);
 
 let shown = '';
 function hud(now: number) {
@@ -63,11 +67,14 @@ function hud(now: number) {
   banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, TEAMS)] : [])); showLesson(mode === 'ready' || mode === 'paused');
   const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
   const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
+  $('quit').hidden = mode === 'break';
   text($('title'), title!); text($('detail'), detail!); text(next, button!);
   if (!banner.hidden) { banner.scrollTop = 0; next.focus({ preventScroll: true }); }
 }
 
-const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { game.begin(random(), [TEAMS[0], TEAMS[1]], settings.quarter * 60); game.setOptions(options()); shown = ''; } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
+/** Starts a new game with the ball already in play. */
+function fresh(from: number) { gestures.cancel(); gestures.poll(0); stand(); game.begin(from, [TEAMS[0], TEAMS[1]], settings.quarter * 60); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
+const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') fresh(random()); else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
 skip.addEventListener('click', skipIt);
@@ -90,7 +97,7 @@ const WALK: Record<string, [number, number]> = { KeyW: [0, -1], KeyS: [0, 1], Ke
 function walk() { let x = 0, y = 0; for (const k of walking) { x += WALK[k]![0]; y += WALK[k]![1]; } const l = Math.hypot(x, y) || 1; game.steer = { x: x / l, y: y / l }; }
 const stand = () => { walking.clear(); walk(); };
 addEventListener('keydown', (e) => {
-  if (dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (screen !== 'game' || dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.mode === 'paused') begin(); else { gestures.cancel(); game.pause(); } return; }
   if (WALK[e.code]) { e.preventDefault(); walking.add(e.code); walk(); return; }
   if (game.mode !== 'live') return; // Enter and Space press the focused button
@@ -104,14 +111,33 @@ addEventListener('keyup', (e) => { if (walking.delete(e.code)) walk(); if (e.cod
 document.addEventListener('visibilitychange', () => { if (document.hidden) { holding = false; stand(); gestures.cancel(); game.pause(); } });
 addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 
+/** The intro comes first, then the main menu, and a game only when it is asked for. */
+type Screen = 'opening' | 'menu' | 'game';
+let screen: Screen = 'opening';
+const scene = new MenuScene($<HTMLCanvasElement>('menu-scene'));
+function show(to: Screen) { screen = to; document.body.dataset.screen = to; $('menu').hidden = to !== 'menu'; then = performance.now(); if (to === 'menu') $('play').focus({ preventScroll: true }); }
+function watch() {
+  show('opening'); document.body.append($<HTMLTemplateElement>('opening-parts').content.cloneNode(true));
+  playOpening($<HTMLCanvasElement>('splash'), $<HTMLCanvasElement>('splash3d'), $('skip-intro'), () => { $('opening').remove(); show('menu'); });
+}
+/** A seed in the address gives the same first game every time. */
+let first = true;
+$('play').addEventListener('click', () => { $('play').blur(); show('game'); fresh(first ? seed : random()); first = false; });
+$('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); show('menu'); });
+const help = $<HTMLDialogElement>('help');
+$('how').addEventListener('click', () => help.showModal()); $('help-done').addEventListener('click', () => help.close());
+$('menu-settings').addEventListener('click', () => dialog.showModal()); $('watch').addEventListener('click', watch);
+
 let then = performance.now(), side = game.side;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (screen !== 'game') { if (screen === 'menu') scene.draw(now); return; }
   game.frame((now - then) / 1000, gestures.poll(now)); then = now;
   // The ball changing ends: look at the other half straight away.
   if (side !== game.side) { side = game.side; view.snap(); }
   view.pull = game.mode === 'live' ? gestures.pull() : null;
   const [us, them] = [TEAMS[0].kit, TEAMS[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); hud(now);
 }
+watch();
 requestAnimationFrame(frame);
 if (import.meta.env.DEV) Object.assign(window, { hoops: { game, view } });
