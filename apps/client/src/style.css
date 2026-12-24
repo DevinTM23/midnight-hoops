@@ -1,0 +1,27 @@
+/* Shares its look with Goalaso FC and Midnight Hockey. */
+:root { color-scheme: dark; --ink: #10183f; --paper: #f6f3e4; --gold: #ffd23f; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #141230; overscroll-behavior: none; }
+[hidden] { display: none !important; }
+h1 { margin: 0; font-size: 24px; } h2 { margin: 0 0 14px; font-size: 22px; }
+button { font: inherit; font-weight: 700; font-size: 16px; min-height: 44px; padding: 8px 24px; color: var(--ink); background: var(--gold); border: 0; box-shadow: 0 4px 0 #a87b12; cursor: pointer; }
+button:hover { background: #ffe07a; } button:active { transform: translateY(3px); box-shadow: 0 1px 0 #a87b12; } button:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; } button:disabled { opacity: .45; cursor: default; }
+.quiet { color: var(--paper); background: transparent; border: 3px solid var(--paper); box-shadow: none; } .quiet:hover { background: #26326e; }
+#court { position: fixed; inset: 0; image-rendering: pixelated; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+#board { display: flex; align-items: center; gap: 14px; padding: 6px 12px; min-height: 48px; color: var(--paper); background: var(--ink); border: 3px solid var(--paper); font-variant-numeric: tabular-nums; }
+#points { padding: 2px 9px; min-width: 40px; font-size: 26px; line-height: 1.1; text-align: center; color: var(--ink); background: var(--gold); }
+.lines { display: grid; font-size: 13px; line-height: 1.35; white-space: nowrap; }
+.shotclock { display: grid; justify-items: center; font-size: 11px; white-space: nowrap; } .shotclock b { font-size: 22px; line-height: 1; color: var(--gold); } .shotclock b.low { color: #ff6b60; }
+#open-settings { pointer-events: auto; padding: 8px 12px; font-size: 14px; color: var(--paper); background: var(--ink); border: 3px solid var(--paper); box-shadow: none; } #open-settings:hover { background: #26326e; }
+#hint { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); padding: 6px 12px; background: var(--ink); color: var(--gold); font-weight: 700; font-size: 18px; white-space: nowrap; pointer-events: none; } #hint:empty { display: none; }
+#banner { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 14px 18px; text-align: center; background: var(--ink); color: var(--paper); border: 3px solid var(--paper); }
+#controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 16px; text-align: left; font-size: 14px; line-height: 1.35; } dt { font-weight: 700; color: var(--gold); } dd { margin: 0; }
+#moves { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: flex; gap: 10px; touch-action: none; user-select: none; -webkit-user-select: none; } #moves button { min-height: 60px; } #power, #pass { color: var(--paper); background: var(--ink); border: 3px solid var(--paper); box-shadow: none; }
+@media not (pointer: coarse) { #moves { display: none; } }
+#settings { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 18px; color: var(--paper); background: var(--ink); border: 3px solid var(--paper); } #settings::backdrop { background: rgba(8, 10, 30, .6); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin-bottom: 16px; } .row label { font-weight: 700; } .row p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.4; opacity: .85; } .check { align-items: center; }
+.row input[type='range'] { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: var(--gold); } .row input[type='checkbox'] { width: 28px; height: 28px; margin: 0; accent-color: var(--gold); } #settings input:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.actions { display: flex; justify-content: space-between; margin-top: 16px; }
+@media (max-width: 480px) { #hud { justify-content: flex-start; padding: 0 8px; } #board { gap: 8px; padding: 6px 8px; } #open-settings { padding: 8px; font-size: 12px; } #moves { left: 12px; right: 12px; } #moves button { flex: 1; padding: 8px; } }
+@media (max-height: 480px) { #controls { font-size: 12px; margin: 6px 0 10px; gap: 3px 12px; } #banner { padding: 8px 14px; } h1 { font-size: 19px; } }

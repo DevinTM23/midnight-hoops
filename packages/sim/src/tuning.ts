@@ -1,0 +1,53 @@
+/** Every number that shapes how the game feels. Metres, seconds, metres per second. Ratings run from 1 to 10. */
+export const TICK = 1 / 60;
+export const GRAVITY = 9.8;
+export const TUNE = {
+  shotClock: 24, secondClock: 14,
+  /** A possession never lasts longer than this, however many rebounds there are. */
+  hardStop: 70,
+
+  // Moving
+  run: 4.4, runPer: 0.11,
+  /** A person's ball handler is this much quicker. */
+  playerEdge: 1.05,
+  drive: 6.1, drivePer: 0.13, driveTime: 1.15, driveCooldown: 0.9,
+  /** Speed kept while driving straight into a set defender. */
+  walled: 0.3, wallReach: 1.25,
+  crossSpeed: 6.4, crossTime: 0.32, crossCooldown: 0.9,
+  /** Chance that a crossover leaves the defender behind, and for how long. */
+  crossWin: 0.5, crossPer: 0.05, crossStun: 0.75,
+  stepSpeed: 5.2, stepTime: 0.32,
+  /** Where the ball handler waits: this far from the hoop. */
+  holdAt: 8.1,
+  mate: 4.6, matePer: 0.09,
+  defender: 4.7, defenderPer: 0.11,
+  glide: 7,
+
+  // Power drive
+  powerSpeed: 5.8, powerTime: 0.9, powerCooldown: 3, powerReach: 1,
+  powerWin: 0.62, powerPer: 0.05, powerStun: 1.1, charge: 0.18,
+
+  // Losing the ball
+  stealReach: 0.95, stealRate: 0.035, stealPer: 0.008,
+  pickReach: 0.65, pickBase: 0.02, pickPer: 0.018,
+
+  // Passing
+  assistMax: 2.5, passMin: 1.5, passRange: 14, passSpeed: 11, passSpeedRange: 7, catchReach: 1, firstTouch: 0.25, minKick: 0.03,
+
+  // The shot meter: time to fill, middle of the green, and half its width
+  meterTime: 0.85, green: 0.76,
+  greenBase: 0.042, greenPer: 0.006, greenOpen: 0.045, greenFar: 0.006,
+  /** How open a shooter is: fully contested inside `tight`, free outside `loose`. */
+  tight: 0.8, loose: 2.7,
+  three: 0.215, threePer: 0.013, middle: 0.33, middlePer: 0.014, contest: 0.27,
+  /** Added for a perfect release. */
+  perfect: 0.36,
+  layup: 0.66, layupPer: 0.018, layupContest: 0.37, dunk: 0.93, dunkContest: 0.3,
+  finishAt: 2.7, finishRun: 3.7, dunkAt: 3, finishTime: 0.42,
+  blockReach: 1.15, block: 0.02, blockPer: 0.013,
+
+  // Rebounds
+  reach: 2.45, grab: 0.95, jumpReach: 0.65, grabChance: 0.6, jumpBonus: 0.3,
+  /** Defenders have the inside position on a miss. */
+  boxedOut: 1.1,
+} as const;

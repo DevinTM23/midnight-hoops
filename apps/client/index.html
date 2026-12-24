@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%23ef7f2a' d='M2 0h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z'/%3E%3Cpath fill='%237a3410' d='M0 4h8v.6h-8zM3.7 0h.6v8h-.6z'/%3E%3C/svg%3E">
+  <title>Midnight Hoops</title>
+</head>
+<body>
+  <canvas id="court" aria-label="Basketball court"></canvas>
+  <header id="hud">
+    <div id="board"><b id="points">0</b><div class="lines"><span id="trips"></span><span id="shooting"></span></div><div class="shotclock"><span>Shot clock</span><b id="clock">24</b></div></div>
+    <button id="open-settings" type="button">Settings</button>
+  </header>
+  <div id="hint" role="status"></div>
+  <div id="moves" hidden><button id="power" type="button">Power</button><button id="pass" type="button">Pass</button><button id="shoot" type="button">Shoot</button></div>
+  <section id="banner"><h1 id="title"></h1><dl id="controls"></dl><button id="next" type="button"></button></section>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <div class="row"><label for="set-aim">Aim sensitivity</label><output id="out-aim" for="set-aim"></output><input id="set-aim" type="range" aria-describedby="help-aim"><p id="help-aim">Higher needs a shorter drag for a long pass.</p></div>
+    <div class="row"><label for="set-magnet">Pass magnet size</label><output id="out-magnet" for="set-magnet"></output><input id="set-magnet" type="range" aria-describedby="help-magnet"><p id="help-magnet">How close your aim must land to a teammate to lock on.</p></div>
+    <div class="row check"><label for="set-circles">Show magnet circles</label><input id="set-circles" type="checkbox"></div>
+    <div class="row"><label for="set-aimSpeed">Game speed while aiming</label><output id="out-aimSpeed" for="set-aimSpeed"></output><input id="set-aimSpeed" type="range" aria-describedby="help-aimSpeed"><p id="help-aimSpeed">Lower gives you more time to aim a pass.</p></div>
+    <div class="actions"><button id="set-reset" class="quiet" type="button">Reset</button><button id="set-done" type="button">Done</button></div>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

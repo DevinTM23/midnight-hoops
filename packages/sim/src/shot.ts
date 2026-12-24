@@ -1,0 +1,33 @@
+import { clamp, dist, isThree, toHoop } from './court.ts';
+import type { Player, PlayState } from './play.ts';
+import { TUNE } from './tuning.ts';
+
+/** How closely a shooter is guarded: 0 is wide open, 1 is a hand in the face. */
+export function contest(s: PlayState, p: Player): number {
+  let near = 99;
+  for (const d of s.players) if (d.team !== p.team && d.stun <= 0) near = Math.min(near, dist(d.x, d.y, p.x, p.y));
+  return near <= TUNE.tight + 1e-9 ? 1 : clamp((TUNE.loose - near) / (TUNE.loose - TUNE.tight), 0, 1);
+}
+/** The green zone for a jump shot from here: open, close and skilled make it wider. */
+export function greenZone(s: PlayState, p: Player, guarded = s.meter?.guarded ?? contest(s, p)): { from: number; to: number } {
+  const half = Math.max(0.03, TUNE.greenBase + TUNE.greenPer * p.skill.shooting + TUNE.greenOpen * (1 - guarded) - TUNE.greenFar * Math.max(0, toHoop(p) - 5));
+  return { from: TUNE.green - half, to: TUNE.green + half };
+}
+export type Timing = 'perfect' | 'early' | 'late';
+export const timingOf = (z: { from: number; to: number }, t: number): Timing => (t < z.from ? 'early' : t > z.to ? 'late' : 'perfect');
+/** Chance that a jump shot let go at `t` on the meter goes in. */
+export function jumperChance(s: PlayState, p: Player, t: number, guarded = contest(s, p)): number {
+  const zone = greenZone(s, p, s.meter?.guarded ?? guarded), far = toHoop(p), off = Math.max(0, zone.from - t, t - zone.to);
+  const base = isThree(p) ? TUNE.three + TUNE.threePer * p.skill.shooting - 0.13 * Math.max(0, far - 8.6) : TUNE.middle + TUNE.middlePer * p.skill.shooting;
+  const fair = base - TUNE.contest * guarded + (off === 0 ? TUNE.perfect : 0);
+  return clamp(fair * Math.max(0, 1 - off / 0.36), 0.01, 0.95);
+}
+export function finishChance(s: PlayState, p: Player, kind: 'layup' | 'dunk', guarded = contest(s, p)): number {
+  return clamp(kind === 'dunk' ? TUNE.dunk - TUNE.dunkContest * guarded : TUNE.layup + TUNE.layupPer * p.skill.inside - TUNE.layupContest * guarded, 0.05, 0.97);
+}
+/** What a tap near the hoop turns into, or null when it is a jump shot. */
+export function finishKind(s: PlayState, p: Player): 'layup' | 'dunk' | null {
+  const far = toHoop(p), moving = s.move?.kind === 'drive' || s.move?.kind === 'power';
+  if (far > (moving ? TUNE.finishRun : TUNE.finishAt)) return null;
+  return far < TUNE.dunkAt && p.skill.inside >= (moving ? 5 : 7) && contest(s, p) < 0.35 + 0.05 * p.skill.inside ? 'dunk' : 'layup';
+}

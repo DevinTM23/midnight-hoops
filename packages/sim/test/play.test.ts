@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { botInputs, contest, COURT, createBot, createPlay, flat, greenZone, HOOP, isThree, jumperChance, MID, stepPlay, toHoop, TUNE, type PlayInput, type PlayState } from '../src/index.ts';
+
+const auto = (seed: number, setup = {}) => { const s = createPlay({ seed, assist: 2, aimSpeed: 1, ...setup }), bot = createBot(seed + 999); while (!s.outcome) stepPlay(s, botInputs(bot, s)); return s; };
+const act = (s: PlayState, action: PlayInput['action'], x = 0, y = 0) => stepPlay(s, [{ tick: s.tick, action, x, y }]);
+/** Puts the handler somewhere with every defender far away. */
+const alone = (x: number, y = MID, seed = 1, skill = flat(6)) => { const s = createPlay({ seed, offense: Array(5).fill(skill) }); Object.assign(s.players[0]!, { x, y }); for (const p of s.players) if (p.id) { Object.assign(p, { x: 2, y: 2, stun: 99 }); } return s; };
+const shootAt = (s: PlayState, t: number) => { act(s, 'gather'); while (s.meter && s.meter.t < t) stepPlay(s, []); act(s, 'release'); while (s.ball.state === 'shot' || s.ball.state === 'net') { if (s.outcome) break; stepPlay(s, []); } return s; };
+
+describe('a possession', () => {
+  it('always ends, even when nobody does anything', () => { for (let i = 1; i <= 40; i++) { const s = createPlay({ seed: i }); let n = 0; while (!s.outcome && n++ < 6000) stepPlay(s, []); expect(['clock', 'stolen']).toContain(s.outcome?.type); expect(s.time).toBeLessThanOrEqual(TUNE.shotClock + 0.1); } });
+  it('replays exactly from the same seed', () => { for (let i = 1; i < 12; i++) expect(auto(i)).toEqual(auto(i)); });
+  it('keeps everyone on the court with sensible numbers', () => { for (let i = 1; i < 60; i++) { const s = createPlay({ seed: i }), bot = createBot(i); while (!s.outcome) { stepPlay(s, botInputs(bot, s)); for (const p of s.players) { expect(p.x >= 0 && p.x <= COURT.length && p.y >= 0 && p.y <= COURT.width && p.z >= 0).toBe(true); } expect(Number.isFinite(s.ball.x + s.ball.y + s.ball.z)).toBe(true); } } });
+  it('ignores input that is not a number', () => { const s = createPlay({ seed: 1 }); for (const a of ['aim', 'kick', 'dodge'] as const) act(s, a, NaN, Infinity); expect(s.ball.state).toBe('held'); expect(s.aim).toBeNull(); });
+});
+describe('shooting', () => {
+  it('counts three from behind the line and two inside it', () => {
+    expect(isThree({ x: HOOP.x - 7.3, y: MID })).toBe(true); expect(isThree({ x: HOOP.x - 7.1, y: MID })).toBe(false); expect(isThree({ x: HOOP.x, y: 0.8 })).toBe(true); expect(isThree({ x: HOOP.x, y: 1.2 })).toBe(false);
+    for (const [x, points] of [[HOOP.x - 7.8, 3], [HOOP.x - 5, 2]] as const) { let made = 0; for (let i = 1; i < 30; i++) { const s = shootAt(alone(x, MID, i), TUNE.green); if (s.scored !== null || s.outcome) { while (!s.outcome) stepPlay(s, []); expect(s.outcome).toMatchObject({ type: 'made', points, by: 0 }); made++; } } expect(made).toBeGreaterThan(8); }
+  });
+  it('rewards good timing', () => { const s = alone(HOOP.x - 6), p = s.players[0]!; expect(jumperChance(s, p, TUNE.green)).toBeGreaterThan(jumperChance(s, p, 0.55) + 0.25); expect(jumperChance(s, p, TUNE.green)).toBeGreaterThan(jumperChance(s, p, 1) + 0.25); });
+  it('has a wider green zone for open and better shooters', () => {
+    const width = (s: PlayState) => { const z = greenZone(s, s.players[0]!); return z.to - z.from; }, open = alone(HOOP.x - 6), tight = alone(HOOP.x - 6); Object.assign(tight.players[5]!, { x: HOOP.x - 5.2, y: MID, stun: 0 });
+    expect(contest(tight, tight.players[0]!)).toBe(1); expect(width(open)).toBeGreaterThan(width(tight)); expect(width(alone(HOOP.x - 6, MID, 1, flat(9)))).toBeGreaterThan(width(open));
+  });
+  it('lets go by itself, late, when held too long', () => { const s = alone(HOOP.x - 6); act(s, 'gather'); for (let i = 0; i < 90; i++) stepPlay(s, []); expect(s.shots[0]?.timing).toBe('late'); });
+  it('turns into a dunk or layup at the rim', () => { const big = alone(HOOP.x - 2, MID, 1, flat(9)); act(big, 'gather'); expect(big.finish?.kind).toBe('dunk'); const small = alone(HOOP.x - 2, MID, 1, flat(3)); act(small, 'gather'); expect(small.finish?.kind).toBe('layup'); });
+  it('counts a shot that left the hand before the shot clock ran out', () => { let counted = 0; for (let i = 1; i < 12; i++) { const s = alone(HOOP.x - 5, MID, i); act(s, 'gather'); while (s.meter!.t < TUNE.green) stepPlay(s, []); s.shotClock = 0.03; act(s, 'release'); while (!s.outcome) stepPlay(s, []); if (s.outcome.type === 'made') counted++; } expect(counted).toBeGreaterThan(2); });
+});
+describe('losing the ball', () => {
+  it('a rebound by a teammate keeps the possession going', () => { let kept = 0; for (let i = 1; i < 200; i++) { const s = auto(i); if (s.boards.length) { kept++; expect(s.shots.length).toBeGreaterThan(0); } } expect(kept).toBeGreaterThan(8); });
+  it('a pass thrown off the court is out', () => { const s = alone(15, 3); act(s, 'kick', 0, -1); while (!s.outcome) stepPlay(s, []); expect(s.outcome.type).toBe('out'); });
+  it('a pass reaches an open teammate', () => { const s = alone(18); Object.assign(s.players[1]!, { x: 20, y: 3, stun: 0 }); act(s, 'pass'); for (let i = 0; i < 60; i++) stepPlay(s, []); expect(s.ball.owner).toBe(1); expect(s.chain).toEqual([0, 1]); });
+});
+describe('balance', () => {
+  it('looks like basketball', () => {
+    const n = 1500; let points = 0, shots = 0, made = 0, threes = 0, time = 0, lost = 0;
+    for (let i = 1; i <= n; i++) { const s = auto(i); points += s.outcome!.points; time += s.time; shots += s.shots.length; threes += s.shots.filter((t) => t.points === 3).length; if (s.outcome!.type === 'made') made++; if (['stolen', 'intercepted', 'out', 'charge', 'clock'].includes(s.outcome!.type)) lost++; }
+    const got = { each: points / n, percent: made / shots, threes: threes / shots, seconds: time / n, lost: lost / n };
+    expect(got.each).toBeGreaterThan(0.95); expect(got.each).toBeLessThan(1.3); expect(got.percent).toBeGreaterThan(0.42); expect(got.percent).toBeLessThan(0.53); expect(got.threes).toBeGreaterThan(0.25); expect(got.threes).toBeLessThan(0.48); expect(got.lost).toBeGreaterThan(0.08); expect(got.lost).toBeLessThan(0.22);
+  });
+  it('better players score more', () => { const each = (a: number, d: number) => { let p = 0; for (let i = 1; i <= 500; i++) p += auto(i, { offense: Array(5).fill(flat(a)), defense: Array(5).fill(flat(d)) }).outcome!.points; return p / 500; }; expect(each(9, 4)).toBeGreaterThan(each(4, 9) + 0.25); });
+  it('no position on the floor is a sure thing', () => { for (const far of [1.5, 3.5, 5, 7.5]) expect(jumperChance(alone(HOOP.x - far), alone(HOOP.x - far).players[0]!, TUNE.green)).toBeLessThan(0.8); expect(toHoop(HOOP)).toBe(0); });
+});
