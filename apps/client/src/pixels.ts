@@ -16,7 +16,7 @@ export function stroke(g: G, x0: number, y0: number, x1: number, y1: number, wid
 }
 const ROWS = [[7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 7, 1, 7], [5, 5, 7, 1, 1], [7, 4, 7, 1, 7], [7, 4, 7, 5, 7], [7, 1, 1, 2, 2], [7, 5, 7, 5, 7], [7, 5, 7, 1, 7]];
 /** A number in 3 by 5 pixel digits, centred. */
-export function digits(g: G, text: string, cx: number, cy: number) {
-  const left = Math.round(cx - (text.length * 4 - 1) / 2), top = Math.round(cy - 2.5);
-  [...text].forEach((ch, i) => ROWS[Number(ch)]?.forEach((bits, y) => { for (let x = 0; x < 3; x++) if (bits & (4 >> x)) g.fillRect(left + i * 4 + x, top + y, 1, 1); }));
+export function digits(g: G, text: string, cx: number, cy: number, size = 1) {
+  const left = Math.round(cx - ((text.length * 4 - 1) * size) / 2), top = Math.round(cy - 2.5 * size);
+  [...text].forEach((ch, i) => ROWS[Number(ch)]?.forEach((bits, y) => { for (let x = 0; x < 3; x++) if (bits & (4 >> x)) g.fillRect(left + (i * 4 + x) * size, top + y * size, size, size); }));
 }

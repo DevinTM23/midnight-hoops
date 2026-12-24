@@ -62,4 +62,8 @@ export const TUNE = {
   reach: 2.45, grab: 0.95, jumpReach: 0.65, grabChance: 0.6, jumpBonus: 0.3,
   /** Defenders have the inside position on a miss. */
   boxedOut: 1.1,
+  /** When a person jumps for a rebound: how much farther and higher that player reaches, and how much faster a person's team chases its own miss. */
+  leapReach: 0.6, leapHigh: 0.45, crash: 0.9,
+  /** The share of that help on the person's own misses, where the defense is closer to the hoop. */
+  leapOwn: 0.5,
 } as const;

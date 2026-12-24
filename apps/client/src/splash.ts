@@ -3,6 +3,7 @@ import { CREATOR } from './name.ts';
 import { playReel, type Reel } from './reel.ts';
 import { cue, type Cue } from './sound.ts';
 import { disc } from './pixels.ts';
+import { EXTRAS } from './looks.ts';
 import { DEMO_KITS, sprite } from './sprites.ts';
 
 /** Opening animation: a player runs in, throws the ball at the screen, and it bursts into the credits. */
@@ -16,7 +17,7 @@ const RUN = 1.3, STRIKE = 0.55, BURST = RUN + STRIKE, GATHER = 1.1, HOLD = 1.6, 
 
 /** The 3D opening. Browsers without 3D, or a slow download, get the flat one. */
 /** Seconds into the 3D opening, and what is heard. Silent the first time, until something is clicked: browsers insist. */
-const HEARD: readonly (readonly [number, Cue])[] = [[0.45, 'bounce'], [1.15, 'bounce'], [1.75, 'bounce'], [2.25, 'bounce'], [2.3, 'cheer'], [2.72, 'bounce'], [3.45, 'bounce'], [4.05, 'bounce'], [4.5, 'bounce'], [5.2, 'bounce'], [5.7, 'pass'], [7.8, 'smash'], [10.4, 'shine']];
+const HEARD: readonly (readonly [number, Cue])[] = [[0.1, 'tap'], [0.6, 'tap'], [1.15, 'bounce'], [1.65, 'bounce'], [3.05, 'pass'], [3.42, 'horn'], [6.9, 'swish'], [7.0, 'cheer'], [7.9, 'cheer'], [9.6, 'cheer'], [12.7, 'shine'], [12.9, 'cheer'], [14.6, 'shine']];
 export async function playOpening(canvas: HTMLCanvasElement, canvas3d: HTMLCanvasElement, button: HTMLElement, done: () => void) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { playSplash(canvas, button, done); return; }
   let over = false, begun = false, heard = 0, scene: Reel | null = null;
@@ -66,7 +67,7 @@ export function playSplash(canvas: HTMLCanvasElement, button: HTMLElement, done:
       g.fillStyle = 'rgba(255,246,200,.07)'; for (let i = 0; i < 5; i++) g.fillRect(x - 10 - i * 7, ground - 72 + i * 12, 22 + i * 14, 12);
     }
     if (t >= BURST) return;
-    const x = Math.round(-10 + (spot + 4) * unit(t / RUN)), shot = unit((t - RUN) / STRIKE), img = sprite(DEMO_KITS.home, 1, shot > 0 ? 'up' : Math.floor(t * 8) % 2 ? 'ballA' : 'ballB', false);
+    const x = Math.round(-10 + (spot + 4) * unit(t / RUN)), shot = unit((t - RUN) / STRIKE), img = sprite(DEMO_KITS.home, EXTRAS[0]!, shot > 0 ? 'up' : Math.floor(t * 8) % 2 ? 'ballA' : 'ballB', false);
     g.drawImage(img, x - img.width, ground - img.height * 2 + 2, img.width * 2, img.height * 2);
     const bx = shot > 0 ? spot + 10 + (w / 2 - spot - 10) * shot : x + 14, by = shot > 0 ? ground + (h * 0.42 - ground) * ease(shot) : ground, r = 3 + shot * shot * h * 0.4;
     g.fillStyle = '#4a1c08'; disc(g, bx, by, r, r); g.fillStyle = '#f0822c'; disc(g, bx, by, r - 1, r - 1); g.fillStyle = '#4a1c08'; const seam = Math.max(1, r * 0.08); g.fillRect(bx - r, by - seam / 2, r * 2, seam); g.fillRect(bx - seam / 2, by - r, seam, r * 2);

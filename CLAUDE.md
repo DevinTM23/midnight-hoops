@@ -11,19 +11,22 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
   - `play.ts` one possession; `shot.ts` the meter and chances; `court.ts` lines and hoop; `ai.ts` everyone off the ball; `bot.ts` computer possessions; `match.ts` quarters, clock, fouls, free throws, overtime and the box score; `teams.ts` teams, players, lineups and difficulty; `rosters.ts` is generated.
 - `apps/client/src`: `main.ts` joins it together; `game.ts` runs a game; `scoresheet.ts` the box score; `teams.ts` colors and names for a game; `pick.ts` choosing a team, starting five, opponent and level; `render.ts` the court; `sprites.ts` players; `input.ts` gestures; `menu.ts` the main menu's picture.
   - `sound.ts` makes every sound in code, with no audio files; volume is in settings.
-  - 3D: `intro3d.ts` the opening (`splash.ts` plays it, with a flat fallback), `body3d.ts` players, `arena3d.ts` the arena.
+  - `seasonpage.ts` season pages; the rules are in `packages/sim/src/season.ts` (saved under `midnight-hoops.season.v1`; `parseSeason` checks it).
+  - 3D: `trophy3d.ts` the championship ceremony, `intro3d.ts` the opening (`splash.ts` plays it, with a flat fallback), `body3d.ts` players, `arena3d.ts` the arena.
 
 - `tools/`: `node tools/fetch-rosters.mjs out.json` reads English Wikipedia politely (generic client name, nothing about the owner; it waits when told to), then `node tools/build-rosters.mjs out.json` writes `rosters.ts`.
 
 ## Decisions
 - Real NBA teams and players at the owner's request: names and colors as text only, no logos or photos. Keep the repo private while it uses them. Never reorder `TEAMS`: ids are saved.
 - Ratings are our own estimates from published averages, never copied from another game. Fix a wrong one in `NUDGE` in `build-rosters.mjs`, not in `rosters.ts`.
-- Skin and hair on the sprites are picked from the name and are not portraits.
+- Every player's skin, hair and beard are set by hand in `looks.ts`, and must match the real person; never pick them from the name. Add newcomers there (a test checks).
+- Rebounds are easier for the player only (`leapReach`, `leapOwn`): jumping as the ball comes down must work.
+- A three by the player's team gets a small pixel celebration (`party` in `render.ts`); the three styles take turns.
 - You wear your team's color; the computer's team is in white.
 - Five on five. In the rules every attack goes towards larger x; `render.ts` mirrors theirs, so your basket is always on the left.
 - Left arrow shoots (hold, let go in the green), right arrow passes, up and down cross over, W A S D is held to dribble anywhere (or to walk the defender), Shift bursts to the hoop, T is a power drive or a rebound jump.
 - On defense T jumps, left arrow steals, right arrow switches player, N skips their possession. Your defender moves by themselves. Well-timed jumps and steals must help; mashing either must not.
-- The page opens with the intro (it ends on "Made by Devin"), then the main menu. No game is on screen until one is picked.
+- The page opens with the intro (a full-court buzzer beater, the team celebrating, the trophy, "Made by Devin"; it must not resemble the hockey one), then the main menu. No game is on screen until one is picked.
 - Stealing should be fairly easy when timed with a crossover or drive, at the owner's request.
 - When the player steals the ball, play runs straight on from the same spot (`Match.carry`): no pause, no reset, at the owner's request.
 - Pixel art, at the owner's request, and it must be sharp: `render.ts` draws on a small sheet in whole pixels (`pixels.ts`, no soft browser curves) and enlarges it by a whole number.
@@ -36,4 +39,4 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - The owner has asked for fights, coins, packs, trades, photos and online play. Coins are earned by playing and never bought with money.
 
 ## Next
-Built: intro, menu, full games between real NBA teams. Agreed next, in order: a 15-game season with standings, playoffs (16 teams) and saving; being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.
+Built: intro, menu, full games between real NBA teams, seasons with playoffs and a championship. Agreed next, in order: coins and packs; being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.

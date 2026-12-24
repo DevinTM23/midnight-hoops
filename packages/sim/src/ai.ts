@@ -16,7 +16,7 @@ const at = (i: number) => ({ x: HOOP.x - SPOTS[i]![0], y: MID + SPOTS[i]![1] });
 export function moveSupport(s: PlayState, dt: number) {
   const b = s.ball, c = s.players[b.owner] ?? s.players[b.target], land = b.state === 'loose' || b.state === 'shot' ? (b.state === 'shot' ? { x: HOOP.x - 2.2, y: MID } : landing(s)) : null;
   const mates = s.players.filter((p) => p.team === 0 && p.id !== b.owner && p.stun <= 0), taken = new Set<number>(), speed = (p: Player) => TUNE.mate + TUNE.matePer * p.skill.speed;
-  if (land && b.state === 'loose') { const go = mates.slice().sort((p, q) => dist(p.x, p.y, land.x, land.y) - dist(q.x, q.y, land.x, land.y) || p.id - q.id).slice(0, 2); for (const p of go) { runTo(p, land.x, land.y, speed(p) + 0.2, dt); if (!s.quick && p.z <= 0 && b.vz < 0 && b.z < 3.1 && dist(p.x, p.y, b.x, b.y) < 1.4) p.vz = 3.4; } }
+  if (land && b.state === 'loose') { const go = mates.slice().sort((p, q) => dist(p.x, p.y, land.x, land.y) - dist(q.x, q.y, land.x, land.y) || p.id - q.id).slice(0, 2); for (const p of go) { runTo(p, land.x, land.y, speed(p) + (s.quick ? TUNE.crash : 0.2), dt); if (!s.quick && p.z <= 0 && b.vz < 0 && b.z < 3.1 && dist(p.x, p.y, b.x, b.y) < 1.4) p.vz = 3.4; } }
   // Every few seconds somebody cuts to the basket, or the big man comes up to set a screen.
   const beat = Math.floor(s.time / 2.6), phase = s.time / 2.6 - beat, cutter = 1 + ((beat * 2 + 1) % 3), screening = c && beat % 2 === 1 && toHoop(c) > 6 && c.id !== 4;
   for (const p of mates) {

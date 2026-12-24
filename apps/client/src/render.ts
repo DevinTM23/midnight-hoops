@@ -1,6 +1,7 @@
 import { ARC, BOARD, COURT, greenZone, HOOP, MID, PAINT, passTarget, previewPass, reboundHero, type PlayState } from '@midnight-hoops/sim';
-import { box, disc, ring, stroke } from './pixels.ts';
-import { sprite, type Kit, type Pose } from './sprites.ts';
+import { box, digits, disc, ring, stroke } from './pixels.ts';
+import { sprite, type Kit, type Pose, type Look } from './sprites.ts';
+import { EXTRAS } from './looks.ts';
 
 /** Pixels per metre: along the court, across it (squashed for the side-on view), and up. */
 export const PX = 17;
@@ -42,6 +43,7 @@ function drawCourt(): HTMLCanvasElement {
   g.restore();
   return c;
 }
+const p0 = (p: { slot: number; style: number; since: number }) => ({ ...p, t: (performance.now() - p.since) / 1000 });
 export class Renderer {
   /** Everything is drawn small on `sheet`, then enlarged by a whole number onto the screen. */
   private sheet = document.createElement('canvas'); private g = this.sheet.getContext('2d')!; private screen: CanvasRenderingContext2D; private zoom = 1;
@@ -64,8 +66,10 @@ export class Renderer {
     this.canvas.width = w; this.canvas.height = h; this.canvas.style.width = `${w / dpr}px`; this.canvas.style.height = `${h / dpr}px`;
     this.screen.imageSmoothingEnabled = false; this.g.imageSmoothingEnabled = false; this.fresh = true;
   }
+  /** Whoever just hit a three, which of the celebrations it is, and when it began. */
+  party: { slot: number; style: number; since: number } | null = null;
   /** Shirt numbers and looks, yours first, in position order. */
-  numbers: [readonly string[], readonly string[]] = [['1', '3', '7', '21', '34'], ['2', '5', '11', '24', '50']]; people: [readonly number[], readonly number[]] = [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]];
+  numbers: [readonly string[], readonly string[]] = [['1', '3', '7', '21', '34'], ['2', '5', '11', '24', '50']]; people: [readonly Look[], readonly Look[]] = [EXTRAS.slice(0, 5), EXTRAS.slice(5)];
   /** Where somebody's feet are on the screen. */
   spot(p: { x: number; y: number }, mirror: boolean) { return { x: (this.ox + (mirror ? COURT.length - p.x : p.x) * PX) * this.scale, y: (this.oy + p.y * PY + 5) * this.scale }; }
   snap() { this.fresh = true; }
@@ -116,6 +120,7 @@ export class Renderer {
     // A ring on the floor under whoever you control
     const mine = s.guard ? hero : holder && !mirror ? holder : hero;
     if (mine && !s.outcome) { g.fillStyle = '#10183f'; hoop(X(mine.x), Y(mine.y), 9.4, 4.2, 3); g.fillStyle = '#ffd23f'; hoop(X(mine.x), Y(mine.y), 9.4, 4.2); }
+    const joy = this.party && p0(this.party), hops = joy ? Math.abs(Math.sin(joy.t * (joy.style === 1 ? 9 : 6.5))) : 0;
     const things: { y: number; draw: () => void }[] = s.players.map((p) => ({ y: p.y, draw: () => {
       const speed = Math.hypot(p.vx, p.vy), step = Math.floor(s.time * 6 + p.id * 0.7) % 2 === 0, has = p === holder;
       let pose: Pose, flip = p.team === 0 ? p.vx < -1.5 && !has : p.vx < 1.8, high = Z(p.z);
@@ -129,6 +134,11 @@ export class Renderer {
       else pose = speed < 0.7 ? 'stand' : step ? 'runA' : 'runB';
       if (has && (s.meter || s.finish)) flip = false;
       if (mirror) flip = !flip;
+      if (joy && p.team === 0 && p.slot === joy.slot) {
+        // Jumps with an arm up, shimmies, or spins round
+        high = joy.style === 1 ? hops * 1.5 : hops * 6; const beat = Math.floor(joy.t * 7) % 2 === 0;
+        pose = joy.style === 0 ? 'up' : joy.style === 1 ? (beat ? 'guard' : 'reach') : hops > 0.35 ? 'up' : 'stand'; if (joy.style !== 0) flip = beat;
+      }
       const whose = (p.team === 0) === mirror ? 1 : 0, img = sprite(p.team === 0 ? attack : defense, this.people[whose]![p.slot]!, pose, flip, this.numbers[whose]![p.slot]!), x = Math.round(X(p.x) * D - img.width / 2), y = Math.round((Y(p.y) - high) * D) - img.height + 4;
       // Drives leave a trail.
       if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power')) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * (mirror ? -1.3 : 1.3)), Math.round(y - p.vy * i)); g.globalAlpha = 1; }
@@ -159,6 +169,11 @@ export class Renderer {
     if (e && ago < 14 && ['dunk', 'swish', 'power', 'crossed', 'block', 'steal'].includes(e.kind)) {
       const r = 3 + ago * (e.kind === 'dunk' ? 1.8 : 0.9), high = e.kind === 'dunk' || e.kind === 'swish' ? Z(HOOP.z) : 8;
       g.fillStyle = e.kind === 'dunk' ? '#ffffff' : '#ffd23f'; for (let i = 0; i < 10; i++) { const q = (i / 10) * Math.PI * 2; block(X(e.x) + Math.cos(q) * r, Y(e.y) - high + Math.sin(q) * r, 2, 2); }
+    }
+    if (joy) {
+      const p = s.players[joy.slot]!, cx = Math.round(X(p.x) * D), feet = Math.round(Y(p.y) * D), rise = Math.round(Math.min(1, joy.t * 4) * 12), top = feet - 46 - rise;
+      for (let i = 0; i < 26; i++) { const a = i * 2.4, v = 26 + (i * 37) % 34, x = cx + Math.cos(a) * v * joy.t * 1.3, y = feet - 26 - (30 + (i * 53) % 34) * joy.t * 1.6 + 62 * joy.t * joy.t; if (y < feet && joy.t < 1.6) { g.fillStyle = [attack.shirt, attack.shade, '#ffd23f', '#ffffff'][i % 4]!; g.fillRect(Math.round(x), Math.round(y), 2, 2); } }
+      g.fillStyle = '#10183f'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2]] as const) digits(g, '3', cx + dx, top + dy, 3); g.fillStyle = Math.floor(joy.t * 8) % 2 ? '#ffffff' : '#ffd23f'; digits(g, '3', cx, top, 3);
     }
     this.screen.imageSmoothingEnabled = false; this.screen.drawImage(this.sheet, 0, 0, this.sheet.width * this.zoom, this.sheet.height * this.zoom);
   }

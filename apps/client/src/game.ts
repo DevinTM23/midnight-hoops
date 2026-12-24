@@ -22,6 +22,8 @@ export class Game {
 
   constructor(seed: number, private options: PlayOptions, sides: [Side, Side], seconds: number) { this.begin(seed, sides, seconds); }
   begin(seed: number, sides: [Side, Side], seconds: number) { this.match = createMatch(seed, sides, seconds); this.report = null; this.newPlay(); this.mode = 'ready'; }
+  /** Starts a game that is already set up. */
+  beginWith(m: Match) { this.match = m; this.report = null; this.newPlay(); this.mode = 'ready'; }
   private newPlay() {
     this.side = this.match.turn;
     // The computer needs no time to think.
@@ -45,7 +47,7 @@ export class Game {
     simulate(this.match, this.play, this.bot!); this.settle();
     while (this.match.free && this.match.turn === 1) { this.newPlay(); simulate(this.match, this.play); this.settle(); }
   }
-  private settle() { this.report = playFinished(this.match, this.play); this.mode = 'result'; this.wait = this.play.free ? 0.9 : 1.4; }
+  private settle() { this.report = playFinished(this.match, this.play); this.mode = 'result'; const three = this.side === 0 && this.play.outcome!.type === 'made' && this.play.outcome!.points === 3; this.wait = this.play.free ? 0.9 : three ? 2 : 1.4; }
   frame(seconds: number, gestures: readonly Gesture[]) {
     if (this.mode === 'result') {
       this.wait -= seconds;

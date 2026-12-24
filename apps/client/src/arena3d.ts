@@ -66,7 +66,7 @@ export function arena(): Arena {
     for (let j = 0; j < RINGS; j++) for (let i = 0; i < ROUND; i++) for (const k of [0, 1]) { const next = j % 2 ? i + k : i - k; for (const v of [...p(j, i), ...p(j + 1, next)]) spots[n++] = v; }
     strings.attributes.position!.needsUpdate = true;
   };
-  net(0, 0);
+  net(0, 0); const far = basket.clone(); far.rotation.y = Math.PI; far.position.x = COURT.length; scene.add(far);
   return {
     scene, pane, basket, net,
     dim(k) { sky.intensity = 0.05 + 1.65 * k; key.intensity = 2.4 * k; bulb.color.setHex(0xfff6dc).multiplyScalar(0.04 + 0.96 * k); for (const s of seats) s.color.setHex(0x7a80a8).multiplyScalar(0.02 + 0.98 * k * Math.sqrt(k)); },

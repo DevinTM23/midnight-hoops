@@ -57,3 +57,9 @@ describe('walking with the ball', () => {
   it('ignores a direction that is not a number', () => { const s = alone(18); act(s, 'steer', NaN, 1); expect(s.steer).toEqual({ x: 0, y: 0 }); expect(s.steered).toBe(false); });
   it('moves the defender for whoever is on defense', () => { const s = createPlay({ seed: 3, defend: true }), y = s.players[5]!.y; for (let i = 0; i < 30; i++) stepPlay(s, [], [{ tick: s.tick, action: 'steer', x: 0, y: 1 }]); expect(s.players[s.guard!.me]!.y).toBeGreaterThan(y + 0.8); });
 });
+describe('rebounds', () => {
+  /** How often a team gets the ball after a miss, with a person jumping as it comes down or not at all. */
+  const share = (defend: boolean, quick: boolean, jump: boolean) => { let got = 0, all = 0; for (let i = 1; i <= 260; i++) { const s = createPlay({ seed: i, defend, quick }), b = createBot(i + 5); let was = false; while (!s.outcome) { const loose = s.ball.state === 'loose' && !!s.shot, press = jump && loose && s.tick % 4 === 0 && s.ball.vz < 0 && s.ball.z < 3 ? [{ tick: s.tick, action: 'power' as const, x: 0, y: 0 }] : []; if (loose && !was) all++; stepPlay(s, defend ? botInputs(b, s) : [...botInputs(b, s), ...press], defend ? press : []); if (loose && s.ball.state === 'held' && (s.ball.owner >= 5) === defend) got++; was = loose; } } return got / all; };
+  it('reward a person who jumps as the ball comes down, at both ends', () => { const own = share(false, true, true); expect(own).toBeGreaterThan(0.35); expect(own).toBeLessThan(0.6); expect(own).toBeGreaterThan(share(false, true, false) + 0.2); expect(share(true, false, true)).toBeGreaterThan(share(true, false, false) + 0.08); });
+  it('do not give the computer the same help', () => { expect(share(false, false, true)).toBeLessThan(0.3); });
+});

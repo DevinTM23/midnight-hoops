@@ -79,6 +79,8 @@ export interface PlayState {
   crossCooldown: number; driveCooldown: number; powerCooldown: number;
   /** The defender cannot reach in for this long. */
   settle: number;
+  /** The player a person sent up for the ball in the air, or -1. */
+  leaper: number;
   /** Attackers who won a rebound. */
   boards: number[];
   /** Whoever took it away. */
@@ -112,7 +114,7 @@ export function createPlay(setup: PlaySetup): PlayState {
   return {
     tick: 0, time: 0, rng, assist: option(setup.assist, 1.5, 0, TUNE.assistMax), aimSpeed: option(setup.aimSpeed, 0.25, 0.05, 1), quick: setup.quick ?? false, free, guard: setup.defend && !free ? { me: 5, owner: 0, rest: 0 } : null,
     players, ball: { x: shooter.x + HAND, y: shooter.y, z: CARRY, vx: 0, vy: 0, vz: 0, owner: at, target: -1, last: at, age: 0, state: 'held' },
-    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, steer: { x: 0, y: 0 }, steered: false, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: carry ? 1.2 : 0.5, boards: [], taker: -1, event: null, scored: null, carried: !!carry, outcome: null,
+    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, steer: { x: 0, y: 0 }, steered: false, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: carry ? 1.2 : 0.5, boards: [], leaper: -1, taker: -1, event: null, scored: null, carried: !!carry, outcome: null,
   };
 }
 
@@ -226,7 +228,7 @@ function applyInput(s: PlayState, i: PlayInput) {
   const c = handler(s);
   if (!c) {
     // With the ball in the air off the rim, the closest teammate goes up for it.
-    if (i.action === 'power' && s.ball.state === 'loose') { const p = reboundHero(s); if (p && p.z <= 0 && p.stun <= 0) p.vz = 4.2; }
+    if (i.action === 'power' && s.ball.state === 'loose') { const p = reboundHero(s); if (p && p.stun <= 0) { if (p.z <= 0) p.vz = 4.2; if (s.quick) s.leaper = p.id; } }
     return;
   }
   if (i.action === 'release') { if (s.meter) letGo(s, c, s.meter.t); return; }
@@ -261,7 +263,7 @@ function guardInput(s: PlayState, g: Guard, i: PlayInput) {
   if (i.action === 'steer') { steer(s, i); return; }
   const b = s.ball, me = s.players[g.me]!, c = s.players[b.owner];
   if (i.action === 'pass') { const others = s.players.filter((p) => p.team === 1 && p.id !== g.me && p.stun <= 0).sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y) || p.id - q.id); if (others[0]) g.me = others[0].id; return; }
-  if (i.action === 'power') { const p = b.state === 'loose' ? reboundHero(s, 1) : me; if (p && p.z <= 0 && p.stun <= 0) { p.vz = 4; g.me = p.id; /* Nobody was shooting: they are out of it until they land and turn round. */ if (b.state === 'held' && !s.meter && !s.finish) p.stun = TUNE.fooled; } return; }
+  if (i.action === 'power') { const p = b.state === 'loose' ? reboundHero(s, 1) : me; if (p && b.state === 'loose') s.leaper = p.id; if (p && p.z <= 0 && p.stun <= 0) { p.vz = 4; g.me = p.id; /* Nobody was shooting: they are out of it until they land and turn round. */ if (b.state === 'held' && !s.meter && !s.finish) p.stun = TUNE.fooled; } return; }
   if (me.stun > 0 || me.z > 0) return;
   if (i.action === 'dodge') { if (Number.isFinite(i.y) && Math.abs(i.y) > 0.5) me.vy = TUNE.slide * Math.sign(i.y); return; }
   if (i.action !== 'gather' || g.rest > 0) return;
@@ -367,10 +369,12 @@ function moveBall(s: PlayState, dt: number) {
     if (d < 1 + s.assist) { const pace = Math.sqrt(b.vx * b.vx + b.vy * b.vy), k = Math.min(1, 9 * dt); b.vx += (((target.x - b.x) / d) * pace - b.vx) * k; b.vy += (((target.y - b.y) / d) * pace - b.vy) * k; }
   }
   if (b.state === 'pass' && b.age > 1.3) { b.state = 'loose'; b.target = -1; }
+  if (b.state !== 'loose') s.leaper = -1;
   if (b.age < 0.07) return;
-  const near = s.players.filter((p) => p.stun <= 0 && p.rest <= 0 && (p.id !== b.last || b.age > 0.6)).map((p) => ({ p, d: dist(p.x, p.y, b.x, b.y) })).sort((m, n) => m.d - n.d || m.p.id - n.p.id);
+  const leaps = (p: Player) => p.id === s.leaper && p.z > 0.05, first = (p: Player) => leaps(p) && p.team === 1, help = (p: Player) => (leaps(p) ? (p.team === 1 ? 1 : TUNE.leapOwn) : 0);
+  const near = s.players.filter((p) => p.stun <= 0 && p.rest <= 0 && (p.id !== b.last || b.age > 0.6)).map((p) => ({ p, d: dist(p.x, p.y, b.x, b.y) })).sort((m, n) => Number(first(n.p)) - Number(first(m.p)) || m.d - n.d || m.p.id - n.p.id);
   for (const { p, d } of near) {
-    if (b.z > TUNE.reach + p.z + (p.z > 0.05 ? 0.15 : 0)) continue;
+    if (b.z > TUNE.reach + p.z + (p.z > 0.05 ? 0.15 : 0) + TUNE.leapHigh * help(p)) continue;
     if (b.state === 'pass') {
       if (p.team === 0) { if (d < TUNE.catchReach) { take(s, p); return; } continue; }
       if (d > TUNE.pickReach) continue;
@@ -378,9 +382,9 @@ function moveBall(s: PlayState, dt: number) {
       if (nextFloat(s.rng) < TUNE.pickBase + TUNE.pickPer * p.skill.defense) { s.taker = p.id; say(s, 'steal'); end(s, 'intercepted', b.last); return; }
       continue;
     }
-    if (d > TUNE.grab + (p.z > 0.05 ? TUNE.jumpReach : 0)) continue;
+    if (d > TUNE.grab + (p.z > 0.05 ? TUNE.jumpReach : 0) + TUNE.leapReach * help(p)) continue;
     p.rest = 0.22;
-    if (nextFloat(s.rng) >= (TUNE.grabChance + 0.02 * p.skill.inside + (p.z > 0.05 ? TUNE.jumpBonus : 0)) * (p.team === 1 && s.shot ? TUNE.boxedOut : 1)) continue;
+    if (!first(p) && nextFloat(s.rng) >= (TUNE.grabChance + 0.02 * p.skill.inside + (p.z > 0.05 ? TUNE.jumpBonus : 0)) * (p.team === 1 && s.shot ? TUNE.boxedOut : 1)) continue;
     if (p.team === 1) { s.taker = p.id; b.owner = p.id; b.state = 'held'; end(s, s.shot ? 'rebound' : 'stolen', s.shot?.by ?? b.last); return; }
     if (s.shot) { s.boards.push(p.id); say(s, 'rebound', p); s.shotClock = Math.max(s.shotClock, TUNE.secondClock); s.shot = null; s.chain = []; }
     take(s, p);

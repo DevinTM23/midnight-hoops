@@ -1,5 +1,5 @@
 import './style.css';
-import { BONUS, clockText, DIFFICULTY, handler, lineupOr, matchWinner, periodName, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
+import { BONUS, clockText, DIFFICULTY, finishDay, handler, nextRival, fielded, lineupOr, overall, matchWinner, periodName, seasonMatch, type Season, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
 import { byId as $ } from './dom.ts';
 import { Game } from './game.ts';
 import { Gestures } from './input.ts';
@@ -7,10 +7,13 @@ import { MenuScene } from './menu.ts';
 import { Renderer } from './render.ts';
 import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
+import { SeasonPage } from './seasonpage.ts';
+import { playReel, type Reel } from './reel.ts';
 import { cue, listenForStart, setCrowd, setVolume } from './sound.ts';
 import { playOpening } from './splash.ts';
 import { Picker, type Choice } from './pick.ts';
-import { club, sides, type Club } from './teams.ts';
+import { lookOf } from './looks.ts';
+import { club, kitOf, sides, type Club } from './teams.ts';
 
 const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
 const seedParam = Number(new URLSearchParams(location.search).get('seed')), random = () => crypto.getRandomValues(new Uint32Array(1))[0]!, seed = Number.isSafeInteger(seedParam) && seedParam > 0 ? seedParam : random();
@@ -46,17 +49,19 @@ function tag() {
   const { play, side, mode } = game, p = mode !== 'live' ? null : side ? (play.guard ? play.players[play.guard.me]! : null) : handler(play), el = $('tag'); el.hidden = !p; if (!p) return;
   text(el, teams[0].five[p.slot]!.last); const at = view.spot(p, side === 1); el.style.transform = `translate(-50%, 0) translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
 }
+/** Threes made, so that the celebrations take turns. */
+let threes = 0;
 /** Plays whatever just happened. */
 let lastPlay: unknown = null, lastEvent: unknown = null, lastBounce = 0, lastBall = '', lastMode = '';
 function listen() {
   const { play, side, mode, match, report } = game, e = play.event, ball = play.ball.state;
-  if (play !== lastPlay) { lastPlay = play; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; if (play.carried) { cue('steal'); cue('cheer', 0.05); hint('You stole it! Go!', performance.now()); } }
+  if (play !== lastPlay) { lastPlay = play; view.party = null; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; if (play.carried) { cue('steal'); cue('cheer', 0.05); hint('You stole it! Go!', performance.now()); } }
   // The drawn ball meets the floor each time this sine wave crosses zero.
   const bounce = Math.floor((play.time * 7) / Math.PI); if (bounce !== lastBounce) { lastBounce = bounce; if (mode === 'live' && ball === 'held' && !play.meter && !play.finish && !play.free) cue('bounce'); }
-  if (ball !== lastBall) { if (ball === 'pass') cue('pass'); lastBall = ball; }
+  if (ball !== lastBall) { if (ball === 'pass') cue('pass'); if (ball === 'loose' && play.shot && !play.outcome && mode === 'live') hint(matchMedia('(pointer: coarse)').matches ? 'Rebound! Tap Power' : 'Rebound! Press T', performance.now()); lastBall = ball; }
   if (e && e !== lastEvent) { lastEvent = e; if (e.kind === 'swish' || e.kind === 'rim' || e.kind === 'dunk' || e.kind === 'block' || e.kind === 'steal') cue(e.kind); else if (e.kind === 'foul') cue('whistle'); else if (e.kind === 'power' || e.kind === 'stopped') cue('block'); if (!side && (e.kind === 'dunk' || e.kind === 'crossed') || side && (e.kind === 'block' || e.kind === 'steal')) cue('cheer', 0.05); }
   if (mode !== lastMode) {
-    if (mode === 'result') { const o = play.outcome!; if (o.type === 'fouled' || o.type === 'charge') cue('whistle'); if (report!.ended !== null || o.type === 'clock') cue('horn'); if (o.type === 'made' && !play.free) cue(side ? 'groan' : 'cheer', 0.1); }
+    if (mode === 'result') { const o = play.outcome!; if (o.type === 'fouled' || o.type === 'charge') cue('whistle'); if (report!.ended !== null || o.type === 'clock') cue('horn'); if (o.type === 'made' && !play.free) cue(side ? 'groan' : 'cheer', 0.1); if (!side && o.type === 'made' && o.points === 3) { view.party = { slot: o.by, style: threes++ % 3, since: performance.now() }; cue('shine', 0.05); } }
     if (mode === 'over' && matchWinner(match) === 0) { cue('shine'); cue('cheer', 0.2); }
     setCrowd(mode === 'live' || mode === 'result' ? 0.55 : mode === 'break' || mode === 'over' ? 0.35 : 0.1); lastMode = mode;
   }
@@ -86,23 +91,29 @@ function hud(now: number) {
   const key = `${mode}/${m.period}/${m.over}`;
   if (key === shown) return;
   shown = key;
+  // Counted at the final horn, so that closing the page cannot undo it.
+  if (mode === 'over' && inSeason && !counted) { counted = true; finishDay(inSeason, m.score, m.lines[0]); seasons.save(); }
   const sheet = mode === 'break' || mode === 'over';
   banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, teams)] : [])); showLesson(mode === 'ready' || mode === 'paused');
   const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
-  const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
-  $('quit').hidden = mode === 'break';
+  const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', inSeason ? 'Continue the season' : 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
+  $('quit').hidden = mode === 'break' || (mode === 'over' && !!inSeason); text($('quit'), inSeason ? 'Leave this game' : 'Main menu');
   text($('title'), title!); text($('detail'), detail!); text(next, button!);
   if (!banner.hidden) { banner.scrollTop = 0; next.focus({ preventScroll: true }); }
 }
 
 /** Picks how somebody is drawn, the same every time. These are not portraits. */
-const look = (name: string) => { let n = 7; for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return n % 20; };
 /** Starts a new game with the ball already in play. */
 function fresh(from: number) {
   const c = choice!, others = TEAMS.filter((t) => t.id !== c.team), rival = c.rival ?? others[from % others.length]!.id;
-  teams = [club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => look(p.name)), teams[1].five.map((p) => look(p.name))];
-  gestures.cancel(); gestures.poll(0); stand(); game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
-const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') fresh(random()); else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
+  dress(club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)); kickOff(() => game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60));
+}
+function dress(us: Club, them: Club) {
+  teams = [us, them]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => lookOf(p.name)), teams[1].five.map((p) => lookOf(p.name))];
+}
+function kickOff(set: () => void) {
+  gestures.cancel(); gestures.poll(0); stand(); set(); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
+const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { if (inSeason) { inSeason = null; show('pick'); seasons.finished(); } else fresh(random()); } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
 skip.addEventListener('click', skipIt);
@@ -125,7 +136,7 @@ const WALK: Record<string, [number, number]> = { KeyW: [0, -1], KeyS: [0, 1], Ke
 function walk() { let x = 0, y = 0; for (const k of walking) { x += WALK[k]![0]; y += WALK[k]![1]; } const l = Math.hypot(x, y) || 1; game.steer = { x: x / l, y: y / l }; }
 const stand = () => { walking.clear(); walk(); };
 addEventListener('keydown', (e) => {
-  if (screen !== 'game' || dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (screen !== 'game' || document.getElementById('lift') || dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.mode === 'paused') begin(); else { gestures.cancel(); game.pause(); } return; }
   if (WALK[e.code]) { e.preventDefault(); walking.add(e.code); walk(); return; }
   if (game.mode !== 'live') return; // Enter and Space press the focused button
@@ -150,9 +161,29 @@ function watch() {
 }
 /** A seed in the address gives the same first game every time. */
 let first = true;
-const picker = new Picker($('pick'), (c) => { choice = c; show('game'); fresh(first ? seed : random()); first = false; }, () => show('menu'));
+const picker = new Picker($('pick'), (c) => { choice = c; show('game'); inSeason = null; fresh(first ? seed : random()); first = false; }, () => show('menu'));
 $('play').addEventListener('click', () => { show('pick'); picker.open(); });
-$('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); show('menu'); });
+$('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); if (inSeason) { inSeason = null; show('pick'); seasons.home(); } else show('menu'); });
+/** The season game being played, if it is one, and whether it has been counted. */
+let inSeason: Season | null = null, counted = false;
+const seasons = new SeasonPage($('pick'), {
+  random, back: () => show('menu'), lift,
+  play(s) { const rival = nextRival(s)!; inSeason = s; counted = false; show('game'); dress(club(s.team, s.lineup, true), club(rival, USUAL, false)); kickOff(() => game.beginWith(seasonMatch(s, settings.quarter * 60))); },
+});
+$('season').addEventListener('click', () => { show('pick'); seasons.open(); });
+/** The trophy ceremony. Without 3D, the words alone. */
+async function lift(s: Season) {
+  const dressOf = (l: ReturnType<typeof lookOf>) => ({ skin: l.skin, hair: l.hair, style: l.style, beard: l.beard });
+  document.body.append($<HTMLTemplateElement>('lift-parts').content.cloneNode(true));
+  const box = $('lift'), picture = box.querySelector('canvas')!, words = $('lift-words'), t = TEAMS[s.team]!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let reel: Reel | null = null, over = false;
+  words.querySelector('p')!.textContent = `${t.name}, season ${s.year}`; const fit = () => reel?.resize(); addEventListener('resize', fit);
+  $('lift-done').addEventListener('click', () => { over = true; removeEventListener('resize', fit); reel?.dispose(); box.remove(); setCrowd(0); seasons.home(); }); $('lift-done').focus({ preventScroll: true }); setCrowd(0.8);
+  try {
+    const m = await import('./trophy3d.ts'); if (over) return; const kit = kitOf(s.team, true), stars = [...fielded(s.team, s.lineup)].sort((a, b) => overall(b) - overall(a)); let sung = false;
+    reel = m.ceremony(picture, stars.map((p) => ({ ...kit, ...dressOf(lookOf(p.name)), number: Number(p.no) }))); reel.resize();
+    playReel(reel, Infinity, (now) => { if (!sung && (still || now >= m.LIFT)) { sung = true; words.hidden = false; cue('horn'); cue('cheer', 0.1); cue('shine', 0.3); } }, () => over, () => {}, still ? 6 : undefined);
+  } catch { words.hidden = false; }
+}
 const help = $<HTMLDialogElement>('help');
 $('how').addEventListener('click', () => help.showModal()); $('help-done').addEventListener('click', () => help.close());
 $('menu-settings').addEventListener('click', () => dialog.showModal()); $('watch').addEventListener('click', watch);

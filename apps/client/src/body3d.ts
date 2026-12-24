@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** How one player looks in 3D. */
-export interface Dress { shirt: string; shade: string; shorts: string; skin: string; number: number; name?: string }
+export interface Dress { shirt: string; shade: string; shorts: string; skin: string; number: number; name?: string; hair?: string; style?: 's' | 'a' | 't' | 'l' | 'n'; beard?: boolean }
 /** Joints: index 0 is the player's right side, 1 their left. They face +x. */
 export interface Figure { root: THREE.Group; body: THREE.Group; chest: THREE.Object3D; head: THREE.Object3D; shoulders: THREE.Object3D[]; elbows: THREE.Object3D[]; hands: THREE.Object3D[]; hips: THREE.Object3D[]; knees: THREE.Object3D[]; ankles: THREE.Object3D[]; joints: THREE.Object3D[]; touch: [THREE.Object3D, number, number, number][]; /** Hands are carrying weight, as in a push-up. */ press: boolean; last: { t: number; turns: THREE.Quaternion[] } | null }
 
@@ -52,9 +52,13 @@ export function figure(d: Dress, band = false): Figure {
   const chest = joint(body, 0, HIP + 0.06, 0);
   put(chest, loft([[0.5, 0.055, 0.075], [0.485, 0.08, 0.125], [0.44, 0.112, 0.165], [0.34, 0.132, 0.185], [0.2, 0.122, 0.168], [0.05, 0.115, 0.152], [-0.06, 0.128, 0.165]], n, 2.3, 0.012, rows), jersey);
   put(chest, loft([[0.67, 0.05, 0.048, 0.006], [0.56, 0.054, 0.056], [0.5, 0.062, 0.085], [0.455, 0.07, 0.14]], m, 2, 0, rows), skin); put(chest, new THREE.TorusGeometry(0.074, 0.011, 8, n), trim, 0.004, 0.5, 0).rotation.set(Math.PI / 2, 0.16, 0);
-  const head = joint(chest, 0.012, 0.58, 0), hair = std('#17110f', 0.95);
+  const head = joint(chest, 0.012, 0.58, 0), hair = std(d.hair ?? '#17110f', 0.95);
   put(head, new THREE.SphereGeometry(0.108, 20, 16), skin, 0.004, 0.115, 0, 0.98, 1.18, 0.86); put(head, new THREE.SphereGeometry(0.07, 14, 10), skin, 0.03, 0.035, 0, 0.95, 0.8, 0.9); put(head, new THREE.ConeGeometry(0.017, 0.046, 8), skin, 0.115, 0.1, 0).rotation.z = -0.25;
-  put(head, new THREE.SphereGeometry(0.114, 20, 12, 0, Math.PI * 2, 0, 1.35), hair, -0.01, 0.14, 0, 1, 1.08, 0.9);
+  if (d.style !== 'n') put(head, new THREE.SphereGeometry(0.114, 20, 12, 0, Math.PI * 2, 0, 1.35), hair, -0.01, 0.14, 0, 1, 1.08, 0.9);
+  if (d.style === 'a') put(head, new THREE.SphereGeometry(0.15, 18, 14), hair, -0.045, 0.2, 0, 0.95, 0.85, 1);
+  if (d.style === 't') for (let i = 0; i < 15; i++) { const u = (i % 5) / 4 - 0.5, row = Math.floor(i / 5); put(head, new THREE.CapsuleGeometry(0.015, 0.075, 3, 6), hair, [0.02, -0.055, -0.105][row]!, [0.265, 0.225, 0.12][row]!, u * 0.17).rotation.z = [-0.3, 0.6, 0.1][row]!; }
+  if (d.style === 'l') put(head, new THREE.SphereGeometry(0.1, 16, 12), hair, -0.055, 0.06, 0, 0.7, 1.3, 1.02);
+  if (d.beard) put(head, new THREE.SphereGeometry(0.073, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), hair, 0.031, 0.036, 0, 0.98, 0.86, 0.95);
   for (const s of [-1, 1]) { put(head, new THREE.SphereGeometry(0.017, 10, 8), sole, 0.094, 0.122, s * 0.037, 0.7, 0.8, 1); put(head, new THREE.SphereGeometry(0.0095, 8, 6), dark, 0.106, 0.122, s * 0.037); put(head, new THREE.BoxGeometry(0.012, 0.009, 0.042), hair, 0.103, 0.15, s * 0.037); put(head, new THREE.SphereGeometry(0.024, 8, 8), skin, 0, 0.105, s * 0.096, 0.8, 1.2, 0.5); }
   put(head, new THREE.BoxGeometry(0.01, 0.012, 0.05), dark, 0.099, 0.052, 0);
   if (band) put(head, new THREE.CylinderGeometry(0.111, 0.111, 0.03, 24, 1, true), trim, -0.002, 0.172, 0, 1, 1, 0.9);

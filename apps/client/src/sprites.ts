@@ -26,8 +26,20 @@ export const POSES = {
 export type Pose = keyof typeof POSES;
 export interface Kit { shirt: string; shade: string; shorts: string }
 export const DEMO_KITS = { home: { shirt: '#5b34b8', shade: '#ffd23f', shorts: '#3a1f80' }, away: { shirt: '#f4f1e6', shade: '#d2372f', shorts: '#d8d3c0' } } as const satisfies Record<string, Kit>;
-const SKIN = ['#f0c39c', '#c98d5c', '#9a633a', '#7a4a2c', '#5a3520'] as const, HAIR = ['#17120f', '#2a1c14', '#17120f', '#4a2f1c'] as const;
-export const skinOf = (person: number) => SKIN[(person * 3 + 2) % SKIN.length]!;
+/** s short, a afro or big curls, t twists or braids, l long, n shaved. */
+export interface Look { skin: string; hair: string; style: 's' | 'a' | 't' | 'l' | 'n'; beard: boolean }
+/** Gives a drawing somebody's own hair and beard. */
+function groom(rows: readonly string[], look: Look): string[] {
+  const out = rows.map((r) => [...r]), top = rows.findIndex((r) => r.includes('h')), put = (y: number, x: number, ch: string, over = '.') => { const row = out[top + y]; if (row && over.includes(row[x] ?? '#')) row[x] = ch; };
+  // Every standing pose has its head in the same columns
+  if (rows[top]!.slice(4, 7) === 'hhh') {
+    if (look.style === 'a') for (const [y, x] of [[0, 3], [0, 7], [1, 2], [1, 8], [2, 2]] as const) put(y, x, 'h');
+    if (look.style === 't') for (const [y, x] of [[1, 2], [2, 2], [3, 3]] as const) put(y, x, 'h');
+    if (look.style === 'l') for (const [y, x] of [[2, 2], [3, 2], [3, 3]] as const) put(y, x, 'h');
+    if (look.beard) for (const x of [5, 6]) put(3, x, 'e', 's');
+  }
+  return out.map((r) => r.join('').replaceAll('h', look.style === 'n' ? 's' : 'h'));
+}
 /** Doubles a drawing while rounding its corners, for finer pixels (the Scale2x rule). */
 function double(a: string[][]): string[][] {
   const at = (y: number, x: number) => a[y]?.[x] ?? '.', out: string[][] = [];
@@ -37,15 +49,15 @@ function double(a: string[][]): string[][] {
 /** Empty border around each drawing, for the outline. */
 const EDGE = 1;
 const cache = new Map<string, HTMLCanvasElement>();
-export function sprite(k: Kit, person: number, pose: Pose, flip: boolean, number = ''): HTMLCanvasElement {
-  const skin = skinOf(person), hair = HAIR[person % HAIR.length]!, key = [k.shirt, k.shade, k.shorts, skin, hair, pose, flip, number].join(), hit = cache.get(key);
+export function sprite(k: Kit, look: Look, pose: Pose, flip: boolean, number = ''): HTMLCanvasElement {
+  const { skin, hair } = look, key = [k.shirt, k.shade, k.shorts, skin, hair, look.style, look.beard, pose, flip, number].join(), hit = cache.get(key);
   if (hit) return hit;
-  const rows: string[] = [...POSES[pose]], width = 11 + EDGE * 2, blank = '.'.repeat(width), padded = [blank, ...rows.map((row) => `.${row}.`), blank].map((row) => (flip ? [...row].reverse() : [...row]));
+  const rows = groom(POSES[pose], look), width = 11 + EDGE * 2, blank = '.'.repeat(width), padded = [blank, ...rows.map((row) => `.${row}.`), blank].map((row) => (flip ? [...row].reverse() : [...row]));
   // The middle of the chest, where the number goes
   let cx = 0, cy = 0, n = 0; padded.forEach((row, y) => row.forEach((ch, x) => { if (ch === 'd') { cx += x + 0.5; cy += y + 0.5; n++; } }));
   const art = double(padded.map((row) => row.map((ch) => (ch === 'd' && pose !== 'down' ? 'k' : ch))));
   const c = document.createElement('canvas'); c.width = art[0]!.length; c.height = art.length;
-  const g = c.getContext('2d')!, colors: Record<string, string> = { h: hair, s: skin, k: k.shirt, d: k.shade, p: k.shorts, o: '#ffffff', b: '#c8323c' };
+  const g = c.getContext('2d')!, colors: Record<string, string> = { h: hair, e: hair, s: skin, k: k.shirt, d: k.shade, p: k.shorts, o: '#ffffff', b: '#c8323c' };
   const paint = (dx: number, dy: number, only?: string) => art.forEach((row, y) => row.forEach((ch, x) => { const fill = colors[ch]; if (fill) { g.fillStyle = only ?? fill; g.fillRect(x + dx, y + dy, 1, 1); } }));
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) paint(dx, dy, '#160f1e');
   paint(0, 0);
