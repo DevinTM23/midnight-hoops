@@ -41,7 +41,7 @@ export interface PlayReport {
 export const BONUS = 4;
 const other = (s: 0 | 1): 0 | 1 => (s === 0 ? 1 : 0);
 export const periodSeconds = (m: Match) => (m.period > 4 ? m.quarterSeconds / 2 : m.quarterSeconds);
-const fresh = (m: Match) => ({ x: 9, y: MID + range(m.rng, -2, 2), fast: false, shotClock: TUNE.shotClock });
+const fresh = (m: Match) => ({ x: 13, y: MID + range(m.rng, -2, 2), fast: false, shotClock: TUNE.shotClock });
 
 export function createMatch(seed: number, sides: [Side, Side], seconds = 120): Match {
   const rng = createRng(seed), tip: 0 | 1 = nextFloat(rng) < 0.5 ? 0 : 1, lines = () => Array.from({ length: 5 }, newLine);

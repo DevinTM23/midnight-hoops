@@ -24,6 +24,12 @@ test('a whole game, from the tip to the box score and a new game', async ({ page
   expect((await state(page)).over).toBe(true); await expect(page.locator('#clock')).toHaveText('Final'); await expect(page.locator('#title')).toHaveText(/You (win!|lose)/);
   const again = page.getByRole('button', { name: 'Play again' }); await again.scrollIntoViewIfNeeded(); await again.click(); expect((await state(page)).mode).toBe('ready'); await expect(page.locator('#home-side .score')).toHaveText('0');
 });
+test('W A S D walks the ball handler, and letting go stops them', async ({ page }) => {
+  await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.time > 0.5")).toBe(true);
+  const where = () => page.evaluate(() => { const s = (window as any).hoops.game.play, p = s.players[Math.max(0, s.ball.owner)]; return { x: p.x, y: p.y, steer: s.steer }; });
+  const a = await where(); await page.keyboard.down('w'); await page.waitForTimeout(500); const b = await where(); await page.keyboard.up('w'); expect(b.y).toBeLessThan(a.y - 0.5);
+  await page.waitForTimeout(100); expect((await where()).steer).toEqual({ x: 0, y: 0 });
+});
 test('escape pauses, and nothing moves until resumed', async ({ page }) => {
   await begin(page); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
   const a = await state(page); await page.waitForTimeout(300); expect((await state(page)).x).toBe(a.x); await page.getByRole('button', { name: 'Resume' }).click(); expect((await state(page)).mode).toBe('live');

@@ -42,3 +42,14 @@ describe('balance', () => {
   it('better players score more', () => { const each = (a: number, d: number) => { let p = 0; for (let i = 1; i <= 500; i++) p += auto(i, { offense: Array(5).fill(flat(a)), defense: Array(5).fill(flat(d)) }).outcome!.points; return p / 500; }; expect(each(9, 4)).toBeGreaterThan(each(4, 9) + 0.25); });
   it('no position on the floor is a sure thing', () => { for (const far of [1.5, 3.5, 5, 7.5]) expect(jumperChance(alone(HOOP.x - far), alone(HOOP.x - far).players[0]!, TUNE.green)).toBeLessThan(0.8); expect(toHoop(HOOP)).toBe(0); });
 });
+describe('walking with the ball', () => {
+  const go = (s: PlayState, x: number, y: number, ticks: number) => { for (let i = 0; i < ticks; i++) act(s, 'steer', x, y); return s.players[0]!; };
+  it('goes where it is told, stops when let go, and stays on the court', () => {
+    const s = alone(18), p = go(s, 0, -1, 60); expect(p.y).toBeLessThan(MID - 2); expect(Math.abs(p.x - 18)).toBeLessThan(0.3);
+    go(s, 0, 0, 40); const at = { x: p.x, y: p.y }; go(s, 0, 0, 40); expect(Math.abs(p.x - at.x) + Math.abs(p.y - at.y)).toBeLessThan(0.05);
+    go(s, -1, 0, 60); expect(p.x).toBeLessThan(at.x - 2); go(s, 0, -1, 400); expect(p.y).toBeGreaterThan(0); expect(s.ball.owner).toBe(0);
+  });
+  it('is slowed by a defender standing in the way', () => { const free = alone(18), blocked = alone(18); Object.assign(blocked.players[5]!, { x: 19, y: MID, stun: 0 }); blocked.settle = 9; expect(go(free, 1, 0, 40).x).toBeGreaterThan(go(blocked, 1, 0, 40).x + 0.8); });
+  it('ignores a direction that is not a number', () => { const s = alone(18); act(s, 'steer', NaN, 1); expect(s.steer).toEqual({ x: 0, y: 0 }); expect(s.steered).toBe(false); });
+  it('moves the defender for whoever is on defense', () => { const s = createPlay({ seed: 3, defend: true }), y = s.players[5]!.y; for (let i = 0; i < 30; i++) stepPlay(s, [], [{ tick: s.tick, action: 'steer', x: 0, y: 1 }]); expect(s.players[s.guard!.me]!.y).toBeGreaterThan(y + 0.8); });
+});

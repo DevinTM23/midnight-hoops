@@ -30,7 +30,7 @@ export interface PlaySetup {
   /** A free throw by the attacker in this slot, with nobody in the way. */
   free?: number;
 }
-export interface PlayInput { tick: number; action: 'aim' | 'cancel' | 'kick' | 'pass' | 'dodge' | 'power' | 'gather' | 'release'; x: number; y: number }
+export interface PlayInput { tick: number; action: 'aim' | 'cancel' | 'kick' | 'pass' | 'dodge' | 'power' | 'gather' | 'release' | 'steer'; x: number; y: number }
 
 export interface Player {
   /** Attackers are 0 to 4 and defenders 5 to 9, in slot order. */
@@ -59,6 +59,8 @@ export interface PlayState {
   players: Player[]; ball: Ball;
   shotClock: number;
   aim: { x: number; y: number } | null;
+  /** Which way a person is walking their player, up to length 1, and whether they have this possession. */
+  steer: { x: number; y: number }; steered: boolean;
   move: { kind: 'cross' | 'drive' | 'step' | 'power'; dir: number; left: number } | null;
   /** The jump shot being wound up; `t` runs from 0 to 1. */
   meter: { t: number; /** How closely they were guarded when it started. */ guarded: number } | null;
@@ -104,7 +106,7 @@ export function createPlay(setup: PlaySetup): PlayState {
   return {
     tick: 0, time: 0, rng, assist: option(setup.assist, 1.5, 0, TUNE.assistMax), aimSpeed: option(setup.aimSpeed, 0.25, 0.05, 1), quick: setup.quick ?? false, free, guard: setup.defend && !free ? { me: 5, owner: 0, rest: 0 } : null,
     players, ball: { x: shooter.x + HAND, y: shooter.y, z: CARRY, vx: 0, vy: 0, vz: 0, owner: at, target: -1, last: at, age: 0, state: 'held' },
-    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: 0.5, boards: [], taker: -1, event: null, scored: null, outcome: null,
+    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, steer: { x: 0, y: 0 }, steered: false, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: 0.5, boards: [], taker: -1, event: null, scored: null, outcome: null,
   };
 }
 
@@ -212,7 +214,9 @@ function rimOut(s: PlayState, lively = 1) {
 }
 
 // ---- What the person or the computer asks for
+function steer(s: PlayState, i: PlayInput) { const v = vector(i.x, i.y); s.steer = v ? { x: v.x, y: v.y } : { x: 0, y: 0 }; if (v && v.power > 0) s.steered = true; }
 function applyInput(s: PlayState, i: PlayInput) {
+  if (i.action === 'steer') { steer(s, i); return; }
   const c = handler(s);
   if (!c) {
     // With the ball in the air off the rim, the closest teammate goes up for it.
@@ -248,6 +252,7 @@ function dodge(s: PlayState, c: Player, v: { x: number; y: number }) {
 }
 /** What a person asks of their defender. */
 function guardInput(s: PlayState, g: Guard, i: PlayInput) {
+  if (i.action === 'steer') { steer(s, i); return; }
   const b = s.ball, me = s.players[g.me]!, c = s.players[b.owner];
   if (i.action === 'pass') { const others = s.players.filter((p) => p.team === 1 && p.id !== g.me && p.stun <= 0).sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y) || p.id - q.id); if (others[0]) g.me = others[0].id; return; }
   if (i.action === 'power') { const p = b.state === 'loose' ? reboundHero(s, 1) : me; if (p && p.z <= 0 && p.stun <= 0) { p.vz = 4; g.me = p.id; /* Nobody was shooting: they are out of it until they land and turn round. */ if (b.state === 'held' && !s.meter && !s.finish) p.stun = TUNE.fooled; } return; }
@@ -256,7 +261,7 @@ function guardInput(s: PlayState, g: Guard, i: PlayInput) {
   if (i.action !== 'gather' || g.rest > 0) return;
   g.rest = TUNE.stealRest;
   if (!c || b.state !== 'held' || s.finish || dist(me.x, me.y, c.x, c.y) > TUNE.stealAt) { me.stun = 0.25; say(s, 'reach', me); return; }
-  const open = s.move ? 1.35 : 1;
+  const open = s.move ? 1.7 : 0.7;
   if (nextFloat(s.rng) < clamp(TUNE.stealTry + TUNE.stealTryPer * (me.skill.defense - c.skill.passing), 0.05, 0.5) * open) { s.taker = me.id; say(s, 'steal'); end(s, 'stolen', c.id); return; }
   if (nextFloat(s.rng) < TUNE.stealFoul) { say(s, 'foul'); end(s, 'foul', c.id, 0, 0, me.id); return; }
   me.stun = TUNE.stealStun; say(s, 'reach', me);
@@ -302,6 +307,11 @@ function moveHandler(s: PlayState, c: Player, dt: number) {
         vx = (hx / far) * pace; vy = (hy / far) * pace;
       }
       if (s.move.left <= 0) s.move = null;
+    } else if (s.steered && !s.guard) {
+      // Walked by a person: anywhere they like, but not straight through a set defender.
+      const { x, y } = s.steer; let pace = run;
+      if (x || y) for (const d of s.players) if (d.team === 1 && d.stun <= 0) { const dx = d.x - c.x, dy = d.y - c.y, l = Math.sqrt(dx * dx + dy * dy) || 1; if (l < TUNE.wallReach && (dx * x + dy * y) / (l * Math.sqrt(x * x + y * y)) > 0.75) { pace *= TUNE.walled; break; } }
+      vx = x * pace; vy = y * pace;
     } else if (c.x < HOOP.x - TUNE.holdAt) { const go = clamp((far - TUNE.holdAt) * 0.9, 0, 1); vx = (hx / far) * run * go; vy = (hy / far) * run * go; }
   }
   c.vx += (vx - c.vx) * ease; c.vy += (vy - c.vy) * ease; c.x += c.vx * dt; c.y += c.vy * dt; confine(c, 0.35);

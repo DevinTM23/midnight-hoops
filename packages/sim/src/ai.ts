@@ -38,15 +38,17 @@ export function moveSupport(s: PlayState, dt: number) {
 
 export function moveDefense(s: PlayState, dt: number) {
   const b = s.ball, line = s.players.filter((p) => p.team === 1 && p.stun <= 0), c = s.players[b.owner], speed = (p: Player) => TUNE.defender + TUNE.defenderPer * p.skill.defense;
-  const busy = new Set<number>();
+  const busy = new Set<number>(), me = s.guard ? s.players[s.guard.me]! : null;
+  // Walked by a person for as long as they hold a direction; otherwise this one plays by themselves too.
+  if (me && me.stun <= 0 && (s.steer.x || s.steer.y)) { runTo(me, me.x + s.steer.x * 3, me.y + s.steer.y * 3, speed(me) * TUNE.playerEdge, dt); busy.add(me.id); }
   if (b.state === 'loose' || b.state === 'shot') {
     const land = b.state === 'shot' ? { x: HOOP.x - 1.2, y: MID } : landing(s);
-    line.slice().sort((p, q) => dist(p.x, p.y, land.x, land.y) - dist(q.x, q.y, land.x, land.y) || p.id - q.id).slice(0, 3).forEach((p, i) => { runTo(p, land.x + (b.state === 'shot' ? -i * 0.5 : 0), land.y + (b.state === 'shot' ? (i - 1) * 1.5 : 0), speed(p) + 1, dt); if (b.state === 'loose' && p.z <= 0 && b.vz < 0 && b.z < 3.1 && dist(p.x, p.y, b.x, b.y) < 1.4) p.vz = 3.4; busy.add(p.id); });
+    line.filter((p) => !busy.has(p.id)).sort((p, q) => dist(p.x, p.y, land.x, land.y) - dist(q.x, q.y, land.x, land.y) || p.id - q.id).slice(0, 3).forEach((p, i) => { runTo(p, land.x + (b.state === 'shot' ? -i * 0.5 : 0), land.y + (b.state === 'shot' ? (i - 1) * 1.5 : 0), speed(p) + 1, dt); if (b.state === 'loose' && p.z <= 0 && b.vz < 0 && b.z < 3.1 && dist(p.x, p.y, b.x, b.y) < 1.4) p.vz = 3.4; busy.add(p.id); });
   } else if (c) {
     const own = s.players[5 + c.slot]!, beaten = own.stun > 0 || toHoop(own) > toHoop(c) + 0.3;
     // Somebody leaves their own player to stop a clear run at the basket.
     if (beaten && toHoop(c) < 7.5) {
-      const help = line.filter((p) => p !== own).sort((p, q) => dist(p.x, p.y, (c.x + HOOP.x) / 2, (c.y + HOOP.y) / 2) - dist(q.x, q.y, (c.x + HOOP.x) / 2, (c.y + HOOP.y) / 2) || p.id - q.id)[0];
+      const help = line.filter((p) => p !== own && !busy.has(p.id)).sort((p, q) => dist(p.x, p.y, (c.x + HOOP.x) / 2, (c.y + HOOP.y) / 2) - dist(q.x, q.y, (c.x + HOOP.x) / 2, (c.y + HOOP.y) / 2) || p.id - q.id)[0];
       if (help) { const l = toHoop(c) || 1, off = Math.min(1, l * 0.5); runTo(help, c.x + ((HOOP.x - c.x) / l) * off, c.y + ((HOOP.y - c.y) / l) * off, speed(help) + 0.3, dt); busy.add(help.id); }
     }
   }

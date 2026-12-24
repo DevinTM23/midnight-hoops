@@ -1,4 +1,4 @@
-import { clamp, dist, isThree, toHoop } from './court.ts';
+import { clamp, dist, HOOP, isThree, toHoop } from './court.ts';
 import type { Player, PlayState } from './play.ts';
 import { TUNE } from './tuning.ts';
 
@@ -31,7 +31,7 @@ export function finishChance(s: PlayState, p: Player, kind: 'layup' | 'dunk', gu
 }
 /** What a tap near the hoop turns into, or null when it is a jump shot. */
 export function finishKind(s: PlayState, p: Player): 'layup' | 'dunk' | null {
-  const far = toHoop(p), moving = s.move?.kind === 'drive' || s.move?.kind === 'power';
+  const far = toHoop(p), moving = s.move?.kind === 'drive' || s.move?.kind === 'power' || (p.team === 0 && !s.guard && s.steer.x * (HOOP.x - p.x) + s.steer.y * (HOOP.y - p.y) > 0.5 * far);
   if (far > (moving ? TUNE.finishRun : TUNE.finishAt)) return null;
   return far < TUNE.dunkAt && p.skill.inside >= (moving ? 5 : 7) && contest(s, p) < 0.35 + 0.05 * p.skill.inside ? 'dunk' : 'layup';
 }

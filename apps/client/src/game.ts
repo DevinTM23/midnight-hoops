@@ -15,6 +15,8 @@ export class Game {
   private resume: Mode = 'live';
   private bot: Bot | null = null;
   private debt = 0; private wait = 0;
+  /** The direction being held, on screen: 1 is right and down. */
+  steer = { x: 0, y: 0 };
   /** Actions from a frame too short to advance a tick. */
   private held: PlayInput[] = [];
 
@@ -55,6 +57,8 @@ export class Game {
     if (this.mode !== 'live') return;
     this.debt += Math.min(seconds, 0.1);
     let inputs = [...this.held, ...gestures.map(toInput)];
+    // Their attack is shown the other way round.
+    if (this.debt >= TICK) inputs.unshift({ tick: 0, action: 'steer', x: this.side ? -this.steer.x : this.steer.x, y: this.steer.y });
     while (this.debt >= TICK && !this.play.outcome) {
       const mine = inputs.map((i) => ({ ...i, tick: this.play.tick }));
       if (this.bot) stepMatch(this.match, this.play, botInputs(this.bot, this.play), mine); else stepMatch(this.match, this.play, mine);

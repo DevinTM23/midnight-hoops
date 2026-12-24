@@ -31,7 +31,7 @@ function outcome(): string {
 }
 const lesson: readonly (readonly [string, string])[] = touch
   ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
-  : [['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['D / A', 'Drive to the hoop / step back for space'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'T jumps to block, \u2190 steals, \u2192 switches player']];
+  : [['W A S D', 'Dribble: hold to move your player anywhere'], ['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['Shift', 'Burst to the hoop'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'W A S D moves, T jumps to block, \u2190 steals, \u2192 switches player']];
 const showLesson = (on: boolean) => $('controls').replaceChildren(...(on ? lesson : []).flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
 
 let shown = '';
@@ -71,23 +71,28 @@ const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'ov
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
 skip.addEventListener('click', skipIt);
-$('open-settings').addEventListener('click', () => { gestures.cancel(); game.pause(); dialog.showModal(); });
+$('open-settings').addEventListener('click', () => { gestures.cancel(); stand(); game.pause(); dialog.showModal(); });
 /** Whether the shoot key or button is down. */
 let holding = false;
 const windUp = () => { if (game.mode === 'live' && !holding) { holding = true; gestures.act('gather'); } };
 const letGo = () => { if (holding) { holding = false; gestures.act('release'); } };
 shoot.addEventListener('pointerdown', (e) => { shoot.setPointerCapture(e.pointerId); windUp(); });
-shoot.addEventListener('pointerup', letGo); shoot.addEventListener('pointercancel', letGo); addEventListener('blur', letGo);
+shoot.addEventListener('pointerup', letGo); shoot.addEventListener('pointercancel', letGo); addEventListener('blur', () => { letGo(); stand(); });
 pass.addEventListener('click', () => { pass.blur(); gestures.act('pass'); }); power.addEventListener('click', () => { power.blur(); gestures.act('power'); });
 
 canvas.addEventListener('pointerdown', (e) => { if (game.mode !== 'live' || e.button !== 0) return; canvas.setPointerCapture(e.pointerId); gestures.down(e.pointerId, e.clientX, e.clientY, performance.now(), game.side === 1 || game.play.free ? undefined : view.grab(game.play, e.clientX, e.clientY)); });
 canvas.addEventListener('pointermove', (e) => gestures.move(e.pointerId, e.clientX, e.clientY));
 canvas.addEventListener('pointerup', (e) => gestures.up(e.pointerId, e.clientX, e.clientY, performance.now()));
 canvas.addEventListener('pointercancel', () => gestures.cancel());
-const KEYS: Record<string, [number, number]> = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], KeyD: [1, 0], KeyA: [-1, 0] };
+const KEYS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ShiftLeft: [1, 0], ShiftRight: [1, 0] };
+/** Held to walk your player around. */
+const WALK: Record<string, [number, number]> = { KeyW: [0, -1], KeyS: [0, 1], KeyD: [1, 0], KeyA: [-1, 0] }, walking = new Set<string>();
+function walk() { let x = 0, y = 0; for (const k of walking) { x += WALK[k]![0]; y += WALK[k]![1]; } const l = Math.hypot(x, y) || 1; game.steer = { x: x / l, y: y / l }; }
+const stand = () => { walking.clear(); walk(); };
 addEventListener('keydown', (e) => {
   if (dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.mode === 'paused') begin(); else { gestures.cancel(); game.pause(); } return; }
+  if (WALK[e.code]) { e.preventDefault(); walking.add(e.code); walk(); return; }
   if (game.mode !== 'live') return; // Enter and Space press the focused button
   if (e.code === 'ArrowLeft' || e.code === 'Space') { e.preventDefault(); windUp(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); gestures.act('pass'); }
@@ -95,8 +100,8 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyN') skipIt();
   else if (KEYS[e.code]) { e.preventDefault(); gestures.key(...KEYS[e.code]!); }
 });
-addEventListener('keyup', (e) => { if (e.code === 'ArrowLeft' || e.code === 'Space') letGo(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { holding = false; gestures.cancel(); game.pause(); } });
+addEventListener('keyup', (e) => { if (walking.delete(e.code)) walk(); if (e.code === 'ArrowLeft' || e.code === 'Space') letGo(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { holding = false; stand(); gestures.cancel(); game.pause(); } });
 addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 
 let then = performance.now(), side = game.side;

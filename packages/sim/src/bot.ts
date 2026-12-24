@@ -9,7 +9,7 @@ export interface Bot { rng: Rng; owner: number; wait: number; /** Where on the m
 export const createBot = (seed: number): Bot => ({ rng: createRng(seed), owner: -1, wait: 0, let: 0 });
 
 /** Points a jump shot from here is worth with ordinary timing. */
-const worth = (s: PlayState, p: Player) => (jumperChance(s, p, TUNE.green) - (isThree(p) ? 0.165 : 0.2)) * (isThree(p) ? 3 : 2);
+const worth = (s: PlayState, p: Player) => (jumperChance(s, p, TUNE.green) - (isThree(p) ? 0.13 : 0.2)) * (isThree(p) ? 3 : 2);
 export function botInputs(bot: Bot, s: PlayState): PlayInput[] {
   const c = handler(s), act = (action: PlayInput['action'], x = 0, y = 0): PlayInput[] => [{ tick: s.tick, action, x, y }];
   if (!c || s.scored !== null) { bot.owner = -1; bot.wait = 0; return []; }

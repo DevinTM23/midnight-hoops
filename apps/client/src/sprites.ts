@@ -1,3 +1,5 @@
+import { digits } from './pixels.ts';
+
 /** Original pixel art, drawn from text, facing right. h hair, s skin, k jersey, d stripe, p shorts, o socks, b shoes. */
 const HEAD = ['....hhh....', '...hhhhh...', '...hsss....', '....sss....'];
 const LEGS = ['...ppppp...', '...ppppp...', '...pp.pp...', '...ss.ss...', '...ss.ss...', '...oo.oo...', '...bbbbbb..'];
@@ -26,14 +28,28 @@ export interface Kit { shirt: string; shade: string; shorts: string }
 export const DEMO_KITS = { home: { shirt: '#5b34b8', shade: '#ffd23f', shorts: '#3a1f80' }, away: { shirt: '#f4f1e6', shade: '#d2372f', shorts: '#d8d3c0' } } as const satisfies Record<string, Kit>;
 const SKIN = ['#f0c39c', '#c98d5c', '#9a633a', '#7a4a2c', '#5a3520'] as const, HAIR = ['#17120f', '#2a1c14', '#17120f', '#4a2f1c'] as const;
 export const skinOf = (person: number) => SKIN[(person * 3 + 2) % SKIN.length]!;
+/** Doubles a drawing while rounding its corners, for finer pixels (the Scale2x rule). */
+function double(a: string[][]): string[][] {
+  const at = (y: number, x: number) => a[y]?.[x] ?? '.', out: string[][] = [];
+  a.forEach((row, y) => { const up: string[] = [], low: string[] = []; row.forEach((e, x) => { const b = at(y - 1, x), d = at(y, x - 1), f = at(y, x + 1), h = at(y + 1, x), turn = b !== h && d !== f; up.push(turn && d === b ? d : e, turn && b === f ? f : e); low.push(turn && d === h ? d : e, turn && h === f ? f : e); }); out.push(up, low); });
+  return out;
+}
+/** Empty border around each drawing, for the outline. */
+const EDGE = 1;
 const cache = new Map<string, HTMLCanvasElement>();
-export function sprite(k: Kit, person: number, pose: Pose, flip: boolean): HTMLCanvasElement {
-  const skin = skinOf(person), hair = HAIR[person % HAIR.length]!, key = [k.shirt, k.shade, k.shorts, skin, hair, pose, flip].join(), hit = cache.get(key);
+export function sprite(k: Kit, person: number, pose: Pose, flip: boolean, number = ''): HTMLCanvasElement {
+  const skin = skinOf(person), hair = HAIR[person % HAIR.length]!, key = [k.shirt, k.shade, k.shorts, skin, hair, pose, flip, number].join(), hit = cache.get(key);
   if (hit) return hit;
-  const art = POSES[pose], width = 11, c = document.createElement('canvas');
-  c.width = width; c.height = art.length;
+  const rows: string[] = [...POSES[pose]], width = 11 + EDGE * 2, blank = '.'.repeat(width), padded = [blank, ...rows.map((row) => `.${row}.`), blank].map((row) => (flip ? [...row].reverse() : [...row]));
+  // The middle of the chest, where the number goes
+  let cx = 0, cy = 0, n = 0; padded.forEach((row, y) => row.forEach((ch, x) => { if (ch === 'd') { cx += x + 0.5; cy += y + 0.5; n++; } }));
+  const art = double(padded.map((row) => row.map((ch) => (ch === 'd' && pose !== 'down' ? 'k' : ch))));
+  const c = document.createElement('canvas'); c.width = art[0]!.length; c.height = art.length;
   const g = c.getContext('2d')!, colors: Record<string, string> = { h: hair, s: skin, k: k.shirt, d: k.shade, p: k.shorts, o: '#ffffff', b: '#c8323c' };
-  art.forEach((row, y) => [...row].forEach((ch, x) => { const fill = colors[ch]; if (fill) { g.fillStyle = fill; g.fillRect(flip ? width - 1 - x : x, y, 1, 1); } }));
+  const paint = (dx: number, dy: number, only?: string) => art.forEach((row, y) => row.forEach((ch, x) => { const fill = colors[ch]; if (fill) { g.fillStyle = only ?? fill; g.fillRect(x + dx, y + dy, 1, 1); } }));
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) paint(dx, dy, '#160f1e');
+  paint(0, 0);
+  if (number && n && pose !== 'down') { g.fillStyle = k.shade; digits(g, number, (cx / n) * 2, (cy / n) * 2); }
   cache.set(key, c);
   return c;
 }

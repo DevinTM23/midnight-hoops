@@ -13,8 +13,10 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 
 ## Decisions
 - Five on five. In the rules every attack goes towards larger x; `render.ts` mirrors theirs, so your basket is always on the left.
-- Left arrow shoots (hold, let go in the green), right arrow passes, up and down cross over, D drives, A steps back, T is a power drive or a rebound jump.
+- Left arrow shoots (hold, let go in the green), right arrow passes, up and down cross over, W A S D is held to dribble anywhere (or to walk the defender), Shift bursts to the hoop, T is a power drive or a rebound jump.
 - On defense T jumps, left arrow steals, right arrow switches player, N skips their possession. Your defender moves by themselves. Well-timed jumps and steals must help; mashing either must not.
+- Pixel art, at the owner's request, and it must be sharp: `render.ts` draws on a small sheet in whole pixels (`pixels.ts`, no soft browser curves) and enlarges it by a whole number.
+- Players move at an easy pace; the owner found the first version too fast.
 - Four quarters of 2:00 real time (1 to 3 minutes in settings), then half-length overtimes. More than four fouls in a quarter means free throws.
 - How open a shooter is gets judged mostly when the shot starts, so the green zone does not move during it.
 - Play carries on by itself between possessions. 3D scenes are for big moments only.

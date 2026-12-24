@@ -7,35 +7,35 @@ export const TUNE = {
   hardStop: 70,
 
   // Moving
-  run: 4.4, runPer: 0.11,
+  run: 3.45, runPer: 0.085,
   /** A person's ball handler is this much quicker. */
   playerEdge: 1.05,
-  drive: 6.1, drivePer: 0.13, driveTime: 1.15, driveCooldown: 0.9,
+  drive: 4.8, drivePer: 0.1, driveTime: 1.45, driveCooldown: 0.9,
   /** Speed kept while driving straight into a set defender. */
   walled: 0.3, wallReach: 1.25,
-  crossSpeed: 6.4, crossTime: 0.32, crossCooldown: 0.9,
+  crossSpeed: 5, crossTime: 0.38, crossCooldown: 0.9,
   /** Chance that a crossover leaves the defender behind, and for how long. */
-  crossWin: 0.5, crossPer: 0.05, crossStun: 0.75,
-  stepSpeed: 5.2, stepTime: 0.32,
+  crossWin: 0.5, crossPer: 0.05, crossStun: 0.95,
+  stepSpeed: 4.3, stepTime: 0.4,
   /** Where the ball handler waits: this far from the hoop. */
   holdAt: 8.1,
-  mate: 4.6, matePer: 0.09,
-  defender: 4.7, defenderPer: 0.11,
+  mate: 3.6, matePer: 0.07,
+  defender: 3.5, defenderPer: 0.085,
   glide: 7,
 
   // Power drive
-  powerSpeed: 5.8, powerTime: 0.9, powerCooldown: 3, powerReach: 1,
+  powerSpeed: 4.6, powerTime: 1.15, powerCooldown: 3, powerReach: 1,
   powerWin: 0.62, powerPer: 0.05, powerStun: 1.1, charge: 0.18,
 
   // Losing the ball
-  stealReach: 0.95, stealRate: 0.035, stealPer: 0.008,
-  pickReach: 0.65, pickBase: 0.02, pickPer: 0.018,
+  stealReach: 0.95, stealRate: 0.02, stealPer: 0.005,
+  pickReach: 0.65, pickBase: 0.02, pickPer: 0.013,
 
   // Passing
-  assistMax: 2.5, passMin: 1.5, passRange: 14, passSpeed: 11, passSpeedRange: 7, catchReach: 1, firstTouch: 0.25, minKick: 0.03,
+  assistMax: 2.5, passMin: 1.5, passRange: 14, passSpeed: 10.5, passSpeedRange: 6, catchReach: 1, firstTouch: 0.25, minKick: 0.03,
 
   // The shot meter: time to fill, middle of the green, and half its width
-  meterTime: 0.85, green: 0.76,
+  meterTime: 0.95, green: 0.76,
   greenBase: 0.042, greenPer: 0.006, greenOpen: 0.045, greenFar: 0.006,
   /** How open a shooter is: fully contested inside `tight`, free outside `loose`. */
   tight: 0.8, loose: 2.7,
@@ -43,18 +43,18 @@ export const TUNE = {
   /** Added for a perfect release. */
   perfect: 0.36,
   layup: 0.66, layupPer: 0.018, layupContest: 0.37, dunk: 0.93, dunkContest: 0.3,
-  finishAt: 2.7, finishRun: 3.7, dunkAt: 3, finishTime: 0.42,
+  finishAt: 2.7, finishRun: 3.7, dunkAt: 3, finishTime: 0.5,
   blockReach: 1.15, block: 0.02, blockPer: 0.013,
 
   // Fouls: on a shot at the rim, on a jump shot, and per second of leaning on the ball handler
-  foulFinish: 0.17, foulJumper: 0.03, foulReach: 0.008,
+  foulFinish: 0.17, foulJumper: 0.03, foulReach: 0.007,
   /** Free throws: chance in the green, and at best outside it. */
   free: 0.94, freeRough: 0.72, freeLine: 4.57,
 
   // A person on defense
-  stealAt: 1.45, stealTry: 0.075, stealTryPer: 0.025, stealFoul: 0.2, stealStun: 0.75, fooled: 0.95, stealRest: 1,
+  stealAt: 1.45, stealTry: 0.045, stealTryPer: 0.015, stealFoul: 0.2, stealStun: 1.15, fooled: 0.95, stealRest: 1,
   jumpBlock: 0.24, jumpBlockPer: 0.025, jumpAt: 1.7, /** A late or early jump is the one that fouls. */
-  jumpFoul: 0.12, jumpFoulGood: 0.03, jumpContest: 0.16, slide: 6,
+  jumpFoul: 0.12, jumpFoulGood: 0.03, jumpContest: 0.16, slide: 4.8,
 
   // Rebounds
   reach: 2.45, grab: 0.95, jumpReach: 0.65, grabChance: 0.6, jumpBonus: 0.3,
