@@ -1,6 +1,7 @@
 import { cells } from './glyphs.ts';
 import { CREATOR } from './name.ts';
 import { playReel, type Reel } from './reel.ts';
+import { cue, type Cue } from './sound.ts';
 import { disc } from './pixels.ts';
 import { DEMO_KITS, sprite } from './sprites.ts';
 
@@ -14,9 +15,11 @@ const unit = (t: number) => Math.min(1, Math.max(0, t));
 const RUN = 1.3, STRIKE = 0.55, BURST = RUN + STRIKE, GATHER = 1.1, HOLD = 1.6, FADE = 0.4, TOTAL = BURST + GATHER + HOLD + FADE;
 
 /** The 3D opening. Browsers without 3D, or a slow download, get the flat one. */
+/** Seconds into the 3D opening, and what is heard. Silent the first time, until something is clicked: browsers insist. */
+const HEARD: readonly (readonly [number, Cue])[] = [[0.45, 'bounce'], [1.15, 'bounce'], [1.75, 'bounce'], [2.25, 'bounce'], [2.3, 'cheer'], [2.72, 'bounce'], [3.45, 'bounce'], [4.05, 'bounce'], [4.5, 'bounce'], [5.2, 'bounce'], [5.7, 'pass'], [7.8, 'smash'], [10.4, 'shine']];
 export async function playOpening(canvas: HTMLCanvasElement, canvas3d: HTMLCanvasElement, button: HTMLElement, done: () => void) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { playSplash(canvas, button, done); return; }
-  let over = false, begun = false, scene: Reel | null = null;
+  let over = false, begun = false, heard = 0, scene: Reel | null = null;
   const fit = () => scene?.resize();
   const close = () => { over = true; clearTimeout(patience); removeEventListener('resize', fit); removeEventListener('keydown', skip); for (const c of [canvas, canvas3d]) c.removeEventListener('pointerdown', finish); button.removeEventListener('click', finish); scene?.dispose(); canvas3d.hidden = true; };
   const finish = () => { if (!over) { close(); done(); } };
@@ -28,7 +31,7 @@ export async function playOpening(canvas: HTMLCanvasElement, canvas3d: HTMLCanva
     const m = await import('./intro3d.ts');
     if (over) return;
     scene = m.opening(canvas3d); scene.resize();
-    playReel(scene, m.OPENING_SECONDS, (t) => { begun = true; clearTimeout(patience); canvas3d.hidden = false; canvas3d.style.opacity = String(Math.min(1, t / 0.4, (m.OPENING_SECONDS - t) / 0.35)); }, () => over, finish);
+    playReel(scene, m.OPENING_SECONDS, (t) => { begun = true; while (heard < HEARD.length && t >= HEARD[heard]![0]) cue(HEARD[heard++]![1]); clearTimeout(patience); canvas3d.hidden = false; canvas3d.style.opacity = String(Math.min(1, t / 0.4, (m.OPENING_SECONDS - t) / 0.35)); }, () => over, finish);
   } catch { begun = false; flat(); }
 }
 

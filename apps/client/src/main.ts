@@ -7,6 +7,7 @@ import { MenuScene } from './menu.ts';
 import { Renderer } from './render.ts';
 import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
+import { cue, listenForStart, setCrowd, setVolume } from './sound.ts';
 import { playOpening } from './splash.ts';
 import { Picker, type Choice } from './pick.ts';
 import { club, sides, type Club } from './teams.ts';
@@ -16,8 +17,8 @@ const seedParam = Number(new URLSearchParams(location.search).get('seed')), rand
 const settings = loadSettings(), options = () => ({ assist: settings.magnet, aimSpeed: settings.aimSpeed, quick: true });
 let teams: [Club, Club] = [club(0, USUAL, true), club(1, USUAL, false)], choice: Choice | null = null;
 const game = new Game(seed, options(), sides(...teams, 0), settings.quarter * 60), view = new Renderer(canvas), gestures = new Gestures();
-const apply = () => { gestures.aimSensitivity = settings.aim; view.showCircles = settings.circles; game.setOptions(options()); };
-apply(); bindSettings(dialog, settings, apply);
+const apply = () => { setVolume(settings.sound); gestures.aimSensitivity = settings.aim; view.showCircles = settings.circles; game.setOptions(options()); };
+listenForStart(); apply(); bindSettings(dialog, settings, apply);
 
 const touch = matchMedia('(pointer: coarse)').matches;
 const text = (el: Node, s: string) => { if (el.textContent !== s) el.textContent = s; };
@@ -44,6 +45,21 @@ fillKeys($('help-keys'), true);
 function tag() {
   const { play, side, mode } = game, p = mode !== 'live' ? null : side ? (play.guard ? play.players[play.guard.me]! : null) : handler(play), el = $('tag'); el.hidden = !p; if (!p) return;
   text(el, teams[0].five[p.slot]!.last); const at = view.spot(p, side === 1); el.style.transform = `translate(-50%, 0) translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+}
+/** Plays whatever just happened. */
+let lastPlay: unknown = null, lastEvent: unknown = null, lastBounce = 0, lastBall = '', lastMode = '';
+function listen() {
+  const { play, side, mode, match, report } = game, e = play.event, ball = play.ball.state;
+  if (play !== lastPlay) { lastPlay = play; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; }
+  // The drawn ball meets the floor each time this sine wave crosses zero.
+  const bounce = Math.floor((play.time * 7) / Math.PI); if (bounce !== lastBounce) { lastBounce = bounce; if (mode === 'live' && ball === 'held' && !play.meter && !play.finish && !play.free) cue('bounce'); }
+  if (ball !== lastBall) { if (ball === 'pass') cue('pass'); lastBall = ball; }
+  if (e && e !== lastEvent) { lastEvent = e; if (e.kind === 'swish' || e.kind === 'rim' || e.kind === 'dunk' || e.kind === 'block' || e.kind === 'steal') cue(e.kind); else if (e.kind === 'foul') cue('whistle'); else if (e.kind === 'power' || e.kind === 'stopped') cue('block'); if (!side && (e.kind === 'dunk' || e.kind === 'crossed') || side && (e.kind === 'block' || e.kind === 'steal')) cue('cheer', 0.05); }
+  if (mode !== lastMode) {
+    if (mode === 'result') { const o = play.outcome!; if (o.type === 'fouled' || o.type === 'charge') cue('whistle'); if (report!.ended !== null || o.type === 'clock') cue('horn'); if (o.type === 'made' && !play.free) cue(side ? 'groan' : 'cheer', 0.1); }
+    if (mode === 'over' && matchWinner(match) === 0) { cue('shine'); cue('cheer', 0.2); }
+    setCrowd(mode === 'live' || mode === 'result' ? 0.55 : mode === 'break' || mode === 'over' ? 0.35 : 0.1); lastMode = mode;
+  }
 }
 let shown = '';
 function hud(now: number) {
@@ -127,7 +143,7 @@ addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 type Screen = 'opening' | 'menu' | 'pick' | 'game';
 let screen: Screen = 'opening';
 const scene = new MenuScene($<HTMLCanvasElement>('menu-scene'));
-function show(to: Screen) { screen = to; document.body.dataset.screen = to; $('menu').hidden = to !== 'menu' && to !== 'pick'; $('menu-box').hidden = to !== 'menu'; $('pick').hidden = to !== 'pick'; then = performance.now(); if (to === 'menu') $('play').focus({ preventScroll: true }); }
+function show(to: Screen) { screen = to; document.body.dataset.screen = to; $('menu').hidden = to !== 'menu' && to !== 'pick'; $('menu-box').hidden = to !== 'menu'; $('pick').hidden = to !== 'pick'; then = performance.now(); lastMode = ''; if (to !== 'game') setCrowd(0); if (to === 'menu') $('play').focus({ preventScroll: true }); }
 function watch() {
   show('opening'); document.body.append($<HTMLTemplateElement>('opening-parts').content.cloneNode(true));
   playOpening($<HTMLCanvasElement>('splash'), $<HTMLCanvasElement>('splash3d'), $('skip-intro'), () => { $('opening').remove(); show('menu'); });
@@ -141,6 +157,7 @@ const help = $<HTMLDialogElement>('help');
 $('how').addEventListener('click', () => help.showModal()); $('help-done').addEventListener('click', () => help.close());
 $('menu-settings').addEventListener('click', () => dialog.showModal()); $('watch').addEventListener('click', watch);
 
+addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('#menu, #banner, dialog') && e.target.closest('button')) cue('tap'); });
 let then = performance.now(), side = game.side;
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -149,7 +166,7 @@ function frame(now: number) {
   // The ball changing ends: look at the other half straight away.
   if (side !== game.side) { side = game.side; view.snap(); }
   view.pull = game.mode === 'live' ? gestures.pull() : null;
-  const [us, them] = [teams[0].kit, teams[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); tag(); hud(now);
+  const [us, them] = [teams[0].kit, teams[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); tag(); listen(); hud(now);
 }
 watch();
 requestAnimationFrame(frame);

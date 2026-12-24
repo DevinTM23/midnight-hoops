@@ -19,6 +19,7 @@
   <section id="banner"><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls" class="keys"></dl><div id="choices"><button id="next" type="button"></button><button id="quit" class="quiet" type="button">Main menu</button></div></section>
   <dialog id="settings" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
+    <div class="row"><label for="set-sound">Sound</label><output id="out-sound" for="set-sound"></output><input id="set-sound" type="range"></div>
     <div class="row"><label for="set-quarter">Quarter length</label><output id="out-quarter" for="set-quarter"></output><input id="set-quarter" type="range" aria-describedby="help-quarter"><p id="help-quarter">Starts with your next game.</p></div>
     <div class="row"><label for="set-aim">Aim sensitivity</label><output id="out-aim" for="set-aim"></output><input id="set-aim" type="range" aria-describedby="help-aim"><p id="help-aim">Higher needs a shorter drag for a long pass.</p></div>
     <div class="row"><label for="set-magnet">Pass magnet size</label><output id="out-magnet" for="set-magnet"></output><input id="set-magnet" type="range" aria-describedby="help-magnet"><p id="help-magnet">How close your aim must land to a teammate to lock on.</p></div>

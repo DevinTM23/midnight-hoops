@@ -63,3 +63,10 @@ test('a team, a changed lineup, an opponent and a level are played and remembere
   await page.getByRole('button', { name: 'Tip off' }).click(); await expect(page.locator('#home-side .code')).toHaveText('DEN'); await expect(page.locator('#away .code')).toHaveText('BOS');
   await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'Play a game' }).click(); await expect(page.getByRole('heading', { name: 'Denver Nuggets' })).toBeVisible(); await expect(page.locator('#pick .person').nth(0).locator('.who')).toHaveText(sub.replace(/\n/g, '')); await expect(page.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
 });
+test('sound plays after a click, and can be turned off', async ({ page }) => {
+  await page.addInitScript(() => { const make = AudioContext.prototype.createOscillator; (window as any).tones = 0; AudioContext.prototype.createOscillator = function () { (window as any).tones++; return make.call(this); }; });
+  const tones = () => page.evaluate(() => (window as any).tones as number);
+  await page.reload(); await skipIntro(page); await begin(page); await expect.poll(tones).toBeGreaterThan(2);
+  await page.getByRole('button', { name: 'Settings' }).click(); await page.getByLabel('Sound').fill('0'); await expect(page.locator('#out-sound')).toHaveText('Off'); await page.getByRole('button', { name: 'Done' }).click();
+  const before = await tones(); await page.getByRole('button', { name: 'Resume' }).click(); await page.waitForTimeout(1200); expect(await tones()).toBe(before);
+});

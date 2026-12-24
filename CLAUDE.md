@@ -10,6 +10,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - `packages/sim/src`: the rules, with no browser code. Everything random goes through `rng.ts`, so the same seed gives the same result. No built-in trig. Numbers that shape the feel are in `tuning.ts`.
   - `play.ts` one possession; `shot.ts` the meter and chances; `court.ts` lines and hoop; `ai.ts` everyone off the ball; `bot.ts` computer possessions; `match.ts` quarters, clock, fouls, free throws, overtime and the box score; `teams.ts` teams, players, lineups and difficulty; `rosters.ts` is generated.
 - `apps/client/src`: `main.ts` joins it together; `game.ts` runs a game; `scoresheet.ts` the box score; `teams.ts` colors and names for a game; `pick.ts` choosing a team, starting five, opponent and level; `render.ts` the court; `sprites.ts` players; `input.ts` gestures; `menu.ts` the main menu's picture.
+  - `sound.ts` makes every sound in code, with no audio files; volume is in settings.
   - 3D: `intro3d.ts` the opening (`splash.ts` plays it, with a flat fallback), `body3d.ts` players, `arena3d.ts` the arena.
 
 - `tools/`: `node tools/fetch-rosters.mjs out.json` reads English Wikipedia politely (generic client name, nothing about the owner; it waits when told to), then `node tools/build-rosters.mjs out.json` writes `rosters.ts`.
@@ -29,8 +30,9 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - Four quarters of 2:00 real time (1 to 3 minutes in settings), then half-length overtimes. More than four fouls in a quarter means free throws.
 - How open a shooter is gets judged mostly when the shot starts, so the green zone does not move during it.
 - Play carries on by itself between possessions. 3D scenes are for big moments only.
+- Open threes are easier for the player only (`threeWide`, `threeHelp`), at the owner's request. Help like this must never reach the computer.
 - Good timing must clearly beat bad timing, and nobody should score well by only driving or only shooting at once.
-- Left out for now: fights, coins, packs, trades, photos, online play, sound.
+- The owner has asked for fights, coins, packs, trades, photos and online play. Coins are earned by playing and never bought with money.
 
 ## Next
 Built: intro, menu, full games between real NBA teams. Agreed next, in order: a 15-game season with standings, playoffs (16 teams) and saving; being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.
