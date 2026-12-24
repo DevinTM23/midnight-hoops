@@ -1,8 +1,8 @@
 /** Player preferences. Kept on this device; nothing sensitive is stored. */
-export interface Settings { aim: number; magnet: number; aimSpeed: number; circles: boolean; quarter: number; sound: number }
-export const DEFAULTS: Settings = { aim: 1, magnet: 2, aimSpeed: 0.25, circles: true, quarter: 2, sound: 0.6 };
+export interface Settings { aim: number; magnet: number; aimSpeed: number; circles: boolean; entrance: boolean; quarter: number; sound: number }
+export const DEFAULTS: Settings = { aim: 1, magnet: 2, aimSpeed: 0.25, circles: true, entrance: true, quarter: 2, sound: 0.6 };
 export const LIMITS = { aim: { min: 0.5, max: 2, step: 0.1 }, magnet: { min: 0, max: 2.5, step: 0.5 }, aimSpeed: { min: 0.05, max: 1, step: 0.05 }, quarter: { min: 1, max: 3, step: 1 }, sound: { min: 0, max: 1, step: 0.1 } } as const;
-const SWITCHES = ['circles'] as const;
+const SWITCHES = ['circles', 'entrance'] as const;
 type SliderKey = keyof typeof LIMITS;
 const SLIDERS = Object.keys(LIMITS) as SliderKey[];
 const KEY = 'midnight-hoops.settings.v1';

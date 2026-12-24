@@ -11,6 +11,7 @@ import { before, SeasonPage, type Before } from './seasonpage.ts';
 import { ClubPage } from './clubpage.ts';
 import { playReel, type Reel } from './reel.ts';
 import { cue, listenForStart, setCrowd, setVolume } from './sound.ts';
+import { playEntrance } from './entrance.ts';
 import { playOpening } from './splash.ts';
 import { Picker, type Choice } from './pick.ts';
 import { lookOf } from './looks.ts';
@@ -109,9 +110,9 @@ function hud(now: number) {
 }
 
 /** Starts a new game with the ball already in play. */
-function fresh(from: number) {
+function fresh(from: number, again = false) {
   const c = choice!, others = TEAMS.filter((t) => t.id !== c.team), rival = c.rival ?? others[from % others.length]!.id;
-  dress(club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)); kickOff(() => game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60));
+  dress(club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)); kickOff(() => game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60), again);
 }
 /** The game being played with your own team. */
 let inClub: { rival: number; level: Difficulty } | null = null, earned = 0;
@@ -123,9 +124,15 @@ function pay(level: Difficulty, won: boolean, played: boolean, s?: Season, was?:
 function dress(us: Club, them: Club) {
   teams = [us, them]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => lookOf(p.name)), teams[1].five.map((p) => lookOf(p.name))];
 }
-function kickOff(set: () => void) {
-  gestures.cancel(); gestures.poll(0); stand(); set(); game.setOptions(options()); counted = false; game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
-const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { if (inSeason) { inSeason = null; show('pick'); seasons.finished(); } else if (inClub) { inClub = null; show('pick'); clubs.home('games'); } else fresh(random()); } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
+/** Whether the walk-out is on screen. Nothing moves in the game until it is over. */
+let arriving = false;
+function kickOff(set: () => void, again = false) {
+  if (again || !settings.entrance || matchMedia('(prefers-reduced-motion: reduce)').matches) { tipOff(set); return; }
+  arriving = true; void playEntrance(...teams, () => { arriving = false; tipOff(set); });
+}
+function tipOff(set: () => void) {
+  then = performance.now(); gestures.cancel(); gestures.poll(0); stand(); set(); game.setOptions(options()); counted = false; game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
+const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { if (inSeason) { inSeason = null; show('pick'); seasons.finished(); } else if (inClub) { inClub = null; show('pick'); clubs.home('games'); } else fresh(random(), true); } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
 skip.addEventListener('click', skipIt);
@@ -148,7 +155,7 @@ const WALK: Record<string, [number, number]> = { KeyW: [0, -1], KeyS: [0, 1], Ke
 function walk() { let x = 0, y = 0; for (const k of walking) { x += WALK[k]![0]; y += WALK[k]![1]; } const l = Math.hypot(x, y) || 1; game.steer = { x: x / l, y: y / l }; }
 const stand = () => { walking.clear(); walk(); };
 addEventListener('keydown', (e) => {
-  if (screen !== 'game' || document.getElementById('lift') || dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (screen !== 'game' || arriving || document.getElementById('lift') || dialog.open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.mode === 'paused') begin(); else { gestures.cancel(); game.pause(); } return; }
   if (WALK[e.code]) { e.preventDefault(); walking.add(e.code); walk(); return; }
   if (game.mode !== 'live') return; // Enter and Space press the focused button
@@ -210,6 +217,7 @@ let then = performance.now(), side = game.side;
 function frame(now: number) {
   requestAnimationFrame(frame);
   if (screen !== 'game') { if (screen === 'menu' || screen === 'pick') scene.draw(now); return; }
+  if (arriving) { then = now; return; }
   game.frame((now - then) / 1000, gestures.poll(now)); then = now;
   // The ball changing ends: look at the other half straight away.
   if (side !== game.side) { side = game.side; if (!game.play.carried) view.snap(); }

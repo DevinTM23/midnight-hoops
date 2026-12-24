@@ -4,11 +4,12 @@ const state = (page: Page) => page.evaluate(() => { const g = (window as any).ho
 /** Has the computer play on until something is true. `where` is run in the page. */
 const playOn = (page: Page, where: string) => page.evaluate((test) => { const g = (window as any).hoops.game, done = new Function('g', `return ${test}`); for (let i = 0; i < 400000 && !done(g); i++) g.frame(1 / 60, []); return done(g); }, where);
 const skipIntro = async (page: Page) => { await page.getByRole('button', { name: 'Skip intro' }).click(); await expect(page.locator('#opening')).toHaveCount(0); };
+const skipWalkOut = async (page: Page) => { await page.getByRole('button', { name: 'Skip to the game' }).click(); await expect(page.locator('#entrance')).toHaveCount(0); };
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto('/?seed=7'); await skipIntro(page); });
 test.afterEach(() => { expect(errors).toEqual([]); });
 /** From the menu into a game, as the Lakers the first time. */
-const begin = async (page: Page) => { await page.getByRole('button', { name: 'Play a game' }).click(); const lakers = page.getByRole('button', { name: /Los Angeles Lakers/ }); if (await lakers.isVisible()) await lakers.click(); await page.getByRole('button', { name: 'Tip off' }).click(); };
+const begin = async (page: Page) => { await page.getByRole('button', { name: 'Play a game' }).click(); const lakers = page.getByRole('button', { name: /Los Angeles Lakers/ }); if (await lakers.isVisible()) await lakers.click(); await page.getByRole('button', { name: 'Tip off' }).click(); await skipWalkOut(page); };
 
 test('hold and let go takes a jump shot', async ({ page }) => {
   await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.players[g.play.ball.owner].x > 17.5")).toBe(true);
@@ -25,6 +26,13 @@ test('a whole game, from the tip to the box score and a new game', async ({ page
   for (let i = 0; i < 12; i++) { expect(await playOn(page, "g.mode === 'break' || g.mode === 'over' || (g.play.free && g.side === 0 && g.mode === 'live')")).toBe(true); const s = await state(page); if (s.mode === 'over') break; if (s.mode === 'live') { await page.evaluate(() => { const g = (window as any).hoops.game; g.play.players[g.play.ball.owner]; g.frame(1 / 60, [{ action: 'gather', x: 0, y: 0 }]); }); i--; continue; } const go = page.getByRole('button', { name: /^Start (the|overtime)/ }); await expect(go).toBeVisible(); await expect(page.locator('#sheet table')).toHaveCount(3); await go.click(); }
   expect((await state(page)).over).toBe(true); await expect(page.locator('#clock')).toHaveText('Final'); await expect(page.locator('#title')).toHaveText(/You (win!|lose)/);
   const again = page.getByRole('button', { name: 'Play again' }); await again.scrollIntoViewIfNeeded(); await again.click(); expect((await state(page)).mode).toBe('live'); await expect(page.locator('#home-side .score')).toHaveText('0');
+});
+test('before a game: the arena, the dressing room and the walk-out, unless turned off', async ({ page }) => {
+  await page.getByRole('button', { name: 'Play a game' }).click(); await page.getByRole('button', { name: /Boston Celtics/ }).click(); await page.getByRole('button', { name: 'Tip off' }).click();
+  await expect(page.locator('#entrance h1')).toHaveText('TD Garden'); await expect(page.getByRole('button', { name: 'Skip to the game' })).toBeInViewport({ ratio: 1 }); await expect(page.locator('#entrance p')).toContainText('dressing room', { timeout: 20000 });
+  await page.keyboard.press('Enter'); await expect(page.locator('#entrance')).toHaveCount(0); expect((await state(page)).mode).toBe('live');
+  await page.evaluate(() => localStorage.setItem('midnight-hoops.settings.v1', '{"entrance":false}')); await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'Play a game' }).click(); await page.getByRole('button', { name: 'Tip off' }).click();
+  await expect(page.locator('#hud')).toBeVisible(); await expect(page.locator('#entrance')).toHaveCount(0); expect((await state(page)).mode).toBe('live');
 });
 test('W A S D walks the ball handler, and letting go stops them', async ({ page }) => {
   await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.time > 0.5")).toBe(true);
@@ -60,7 +68,7 @@ test('a team, a changed lineup, an opponent and a level are played and remembere
   await people.nth(0).click(); await people.nth(5).click(); await expect(people.nth(0).locator('.who')).toHaveText(sub.replace(/\n/g, '')); expect(starter).not.toBe(sub);
   await page.getByLabel('Opponent').selectOption({ label: await page.locator('#rival option', { hasText: 'Boston Celtics' }).innerText() }); await page.getByRole('button', { name: 'Hard' }).click();
   expect(await page.evaluate(() => { const p = document.getElementById('pick')!; return p.scrollWidth <= p.clientWidth; })).toBe(true);
-  await page.getByRole('button', { name: 'Tip off' }).click(); await expect(page.locator('#home-side .code')).toHaveText('DEN'); await expect(page.locator('#away .code')).toHaveText('BOS');
+  await page.getByRole('button', { name: 'Tip off' }).click(); await skipWalkOut(page); await expect(page.locator('#home-side .code')).toHaveText('DEN'); await expect(page.locator('#away .code')).toHaveText('BOS');
   await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'Play a game' }).click(); await expect(page.getByRole('heading', { name: 'Denver Nuggets' })).toBeVisible(); await expect(page.locator('#pick .person').nth(0).locator('.who')).toHaveText(sub.replace(/\n/g, '')); await expect(page.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
 });
 test('sound plays after a click, and can be turned off', async ({ page }) => {
@@ -81,7 +89,7 @@ test('a season can be started, skipped through, saved and won', async ({ page })
   await page.reload(); await skipIntro(page); await page.locator('#menu').getByRole('button', { name: 'Season' }).click(); await expect(page.getByRole('heading', { name: 'Game 2 of 15' })).toBeVisible();
   // Won for us up to the championship game, using the real rules
   await page.evaluate(async () => { const m = await import('/@fs' + '/Users/devinmadan/games/midnight-hoops/packages/sim/src/index.ts' as string), s = m.newSeason({ team: 1, level: 'normal', length: 1, seed: 7 }); for (let i = 0; i < 18; i++) m.finishDay(s, [30, 20]); localStorage.setItem('midnight-hoops.season.v1', JSON.stringify(s)); });
-  await page.reload(); await skipIntro(page); await page.locator('#menu').getByRole('button', { name: 'Season' }).click(); await expect(page.getByRole('heading', { name: 'The championship' }).first()).toBeVisible(); await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.reload(); await skipIntro(page); await page.locator('#menu').getByRole('button', { name: 'Season' }).click(); await expect(page.getByRole('heading', { name: 'The championship' }).first()).toBeVisible(); await page.getByRole('button', { name: 'Play', exact: true }).click(); await skipWalkOut(page);
   await page.evaluate(() => { const g = (window as any).hoops.game; g.match.score[0] = 90; for (let i = 0; i < 900000 && g.mode !== 'over'; i++) { if (g.mode === 'break') g.advance(); g.frame(1 / 60, []); } });
   await expect(page.locator('#player-of-game')).toContainText('Player of the game'); await page.getByRole('button', { name: 'Continue the season' }).click(); await expect(page.getByRole('heading', { name: 'Champions!' })).toBeVisible({ timeout: 20000 }); await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Championship MVP' })).toBeVisible(); await expect(page.locator('#award')).toContainText('Boston Celtics'); await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -99,7 +107,7 @@ test('my team: first five, a pack, a game and its coins', async ({ page }) => {
   const coins = async () => Number((await page.locator('.title .coins').innerText()).replace(/\D/g, '')); expect(await coins()).toBe(250);
   await page.getByRole('button', { name: 'Packs', exact: true }).click(); await expect(page.getByRole('button', { name: /All-Star pack/ })).toBeDisabled(); await page.getByRole('button', { name: /Rookie pack/ }).click(); await page.getByRole('button', { name: 'Turn them all over' }).click(); await page.getByRole('button', { name: 'Done' }).click(); const left = await coins(); expect(left).toBeLessThan(200);
   await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'My team and packs' }).click(); expect(await coins()).toBe(left); await page.getByRole('button', { name: 'Album' }).click(); await expect(page.locator('.tab-body, .page')).toContainText('of 300 players');
-  await page.getByRole('button', { name: 'Games' }).click(); await page.locator('#club-play').click(); await expect(page.locator('#hud')).toContainText('YOU');
+  await page.getByRole('button', { name: 'Games' }).click(); await page.locator('#club-play').click(); await expect(page.locator('#entrance p')).not.toHaveText(''); await skipWalkOut(page); await expect(page.locator('#hud')).toContainText('YOU');
   await page.evaluate(() => { const g = (window as any).hoops.game; g.match.score[0] = 90; for (let i = 0; i < 900000 && g.mode !== 'over'; i++) { if (g.mode === 'break') g.advance(); g.frame(1 / 60, []); } });
   await expect(page.locator('#detail')).toContainText('You earned 250 coins'); await page.getByRole('button', { name: 'Back to my team' }).click(); expect(await coins()).toBe(left + 250); await expect(page.locator('#pick')).toContainText('You have beaten 1 of 30 teams'); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -85,3 +85,8 @@ body:not([data-screen='game']) :is(#hud, #hint, #skip, #moves, #banner, #court) 
 .team small { font-weight: 400; color: var(--gold); } #pick p.none { margin: 0 0 10px; } #pick .narrow { margin-bottom: 12px; }
 #pick .row-buttons + div > .squad { margin-top: 18px; } #pick .album + h2, #pick p + h2 { margin-top: 12px; }
 #menu-box > p { justify-self: center; width: fit-content; margin-inline: auto; padding: 3px 10px; background: var(--ink); }
+
+/* The way in before a game */
+#entrance { position: fixed; inset: 0; z-index: 10; background: #070b24; } #entrance canvas, #entrance-black { position: absolute; inset: 0; width: 100%; height: 100%; } #entrance-black { background: #070b24; pointer-events: none; }
+#entrance-words { position: absolute; top: max(5vh, env(safe-area-inset-top)); left: 16px; right: 16px; text-align: center; color: var(--paper); pointer-events: none; } #entrance-words h1 { margin: 0; font-size: clamp(28px, 7.5vmin, 68px); line-height: 1.05; color: var(--gold); text-shadow: 3px 3px 0 var(--ink); } #entrance-words p { margin: 8px 0 0; font-weight: 700; font-size: clamp(15px, 3vmin, 24px); text-shadow: 2px 2px 0 var(--ink); }
+#skip-entrance { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); }
