@@ -21,6 +21,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - Ratings are our own estimates from published averages, never copied from another game. Fix a wrong one in `NUDGE` in `build-rosters.mjs`, not in `rosters.ts`.
 - Every player's skin, hair and beard are set by hand in `looks.ts`, and must match the real person; never pick them from the name. Add newcomers there (a test checks).
 - Rebounds are easier for the player only (`leapReach`, `leapOwn`): jumping as the ball comes down must work.
+- Awards (`awards.ts`): player of the game, season MVP after game 15, championship MVP. Other teams' games get made-up lines (`madeUpLines`) that add up to the score. Seasons saved before awards must still load (`fillIn`).
 - A three by the player's team gets a small pixel celebration (`party` in `render.ts`); the three styles take turns.
 - You wear your team's color; the computer's team is in white.
 - Five on five. In the rules every attack goes towards larger x; `render.ts` mirrors theirs, so your basket is always on the left.

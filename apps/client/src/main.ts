@@ -58,7 +58,7 @@ function listen() {
   if (play !== lastPlay) { lastPlay = play; view.party = null; lastBounce = Math.floor((play.time * 7) / Math.PI); lastBall = ball; if (play.carried) { cue('steal'); cue('cheer', 0.05); hint('You stole it! Go!', performance.now()); } }
   // The drawn ball meets the floor each time this sine wave crosses zero.
   const bounce = Math.floor((play.time * 7) / Math.PI); if (bounce !== lastBounce) { lastBounce = bounce; if (mode === 'live' && ball === 'held' && !play.meter && !play.finish && !play.free) cue('bounce'); }
-  if (ball !== lastBall) { if (ball === 'pass') cue('pass'); if (ball === 'loose' && play.shot && !play.outcome && mode === 'live') hint(matchMedia('(pointer: coarse)').matches ? 'Rebound! Tap Power' : 'Rebound! Press T', performance.now()); lastBall = ball; }
+  if (ball !== lastBall) { if (ball === 'pass') cue('pass'); if (ball === 'loose' && play.shot && !play.outcome && mode === 'live') hint(matchMedia('(pointer: coarse)').matches ? 'Rebound! Tap Jump' : 'Rebound! Press T', performance.now()); lastBall = ball; }
   if (e && e !== lastEvent) { lastEvent = e; if (e.kind === 'swish' || e.kind === 'rim' || e.kind === 'dunk' || e.kind === 'block' || e.kind === 'steal') cue(e.kind); else if (e.kind === 'foul') cue('whistle'); else if (e.kind === 'power' || e.kind === 'stopped') cue('block'); if (!side && (e.kind === 'dunk' || e.kind === 'crossed') || side && (e.kind === 'block' || e.kind === 'steal')) cue('cheer', 0.05); }
   if (mode !== lastMode) {
     if (mode === 'result') { const o = play.outcome!; if (o.type === 'fouled' || o.type === 'charge') cue('whistle'); if (report!.ended !== null || o.type === 'clock') cue('horn'); if (o.type === 'made' && !play.free) cue(side ? 'groan' : 'cheer', 0.1); if (!side && o.type === 'made' && o.points === 3) { view.party = { slot: o.by, style: threes++ % 3, since: performance.now() }; cue('shine', 0.05); } }
@@ -92,7 +92,7 @@ function hud(now: number) {
   if (key === shown) return;
   shown = key;
   // Counted at the final horn, so that closing the page cannot undo it.
-  if (mode === 'over' && inSeason && !counted) { counted = true; finishDay(inSeason, m.score, m.lines[0]); seasons.save(); }
+  if (mode === 'over' && inSeason && !counted) { counted = true; finishDay(inSeason, m.score, m.lines[0], m.lines[1]); seasons.save(); }
   const sheet = mode === 'break' || mode === 'over';
   banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, teams)] : [])); showLesson(mode === 'ready' || mode === 'paused');
   const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
@@ -177,7 +177,7 @@ async function lift(s: Season) {
   document.body.append($<HTMLTemplateElement>('lift-parts').content.cloneNode(true));
   const box = $('lift'), picture = box.querySelector('canvas')!, words = $('lift-words'), t = TEAMS[s.team]!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let reel: Reel | null = null, over = false;
   words.querySelector('p')!.textContent = `${t.name}, season ${s.year}`; const fit = () => reel?.resize(); addEventListener('resize', fit);
-  $('lift-done').addEventListener('click', () => { over = true; removeEventListener('resize', fit); reel?.dispose(); box.remove(); setCrowd(0); seasons.home(); }); $('lift-done').focus({ preventScroll: true }); setCrowd(0.8);
+  $('lift-done').addEventListener('click', () => { over = true; removeEventListener('resize', fit); reel?.dispose(); box.remove(); setCrowd(0); seasons.honor('finals'); }); $('lift-done').focus({ preventScroll: true }); setCrowd(0.8);
   try {
     const m = await import('./trophy3d.ts'); if (over) return; const kit = kitOf(s.team, true), stars = [...fielded(s.team, s.lineup)].sort((a, b) => overall(b) - overall(a)); let sung = false;
     reel = m.ceremony(picture, stars.map((p) => ({ ...kit, ...dressOf(lookOf(p.name)), number: Number(p.no) }))); reel.resize();
