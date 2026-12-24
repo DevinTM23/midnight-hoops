@@ -42,6 +42,8 @@ export const TUNE = {
   three: 0.215, threePer: 0.013, middle: 0.33, middlePer: 0.014, contest: 0.27,
   /** Added for a perfect release. */
   perfect: 0.36,
+  /** Threes by a person: wider green, and better odds, but only when there is some space. */
+  threeWide: 0.018, threeHelp: 0.07,
   layup: 0.66, layupPer: 0.018, layupContest: 0.37, dunk: 0.93, dunkContest: 0.3,
   finishAt: 2.7, finishRun: 3.7, dunkAt: 3, finishTime: 0.5,
   blockReach: 1.15, block: 0.02, blockPer: 0.013,

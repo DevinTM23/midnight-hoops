@@ -8,10 +8,12 @@ export function contest(s: PlayState, p: Player): number {
   for (const d of s.players) if (d.team !== p.team && d.stun <= 0) near = Math.min(near, dist(d.x, d.y, p.x, p.y));
   return near <= TUNE.tight + 1e-9 ? 1 : clamp((TUNE.loose - near) / (TUNE.loose - TUNE.tight), 0, 1);
 }
+/** Threes are easier for a person than for the computer: 1 when wide open, 0 with a hand in the face. */
+const help = (s: PlayState, p: Player, guarded: number) => (s.quick && p.team === 0 && isThree(p) ? 1 - guarded : 0);
 /** The green zone for a jump shot from here: open, close and skilled make it wider. */
 export function greenZone(s: PlayState, p: Player, guarded = s.meter?.guarded ?? contest(s, p)): { from: number; to: number } {
   if (s.free) return freeZone(p);
-  const half = Math.max(0.03, TUNE.greenBase + TUNE.greenPer * p.skill.shooting + TUNE.greenOpen * (1 - guarded) - TUNE.greenFar * Math.max(0, toHoop(p) - 5));
+  const half = Math.max(0.03, TUNE.greenBase + TUNE.greenPer * p.skill.shooting + TUNE.greenOpen * (1 - guarded) - TUNE.greenFar * Math.max(0, toHoop(p) - 5)) + TUNE.threeWide * help(s, p, guarded);
   return { from: TUNE.green - half, to: TUNE.green + half };
 }
 /** The green zone at the free-throw line, where nobody is in the way. */
@@ -23,7 +25,7 @@ export const timingOf = (z: { from: number; to: number }, t: number): Timing => 
 export function jumperChance(s: PlayState, p: Player, t: number, guarded = contest(s, p)): number {
   const zone = greenZone(s, p, s.meter?.guarded ?? guarded), far = toHoop(p), off = Math.max(0, zone.from - t, t - zone.to);
   const base = isThree(p) ? TUNE.three + TUNE.threePer * p.skill.shooting - 0.13 * Math.max(0, far - 8.6) : TUNE.middle + TUNE.middlePer * p.skill.shooting;
-  const fair = base - TUNE.contest * guarded + (off === 0 ? TUNE.perfect : 0);
+  const fair = base + TUNE.threeHelp * help(s, p, guarded) - TUNE.contest * guarded + (off === 0 ? TUNE.perfect : 0);
   return clamp(fair * Math.max(0, 1 - off / 0.36), 0.01, 0.95);
 }
 export function finishChance(s: PlayState, p: Player, kind: 'layup' | 'dunk', guarded = contest(s, p)): number {

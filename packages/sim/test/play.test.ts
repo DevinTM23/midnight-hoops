@@ -18,6 +18,10 @@ describe('shooting', () => {
     expect(isThree({ x: HOOP.x - 7.3, y: MID })).toBe(true); expect(isThree({ x: HOOP.x - 7.1, y: MID })).toBe(false); expect(isThree({ x: HOOP.x, y: 0.8 })).toBe(true); expect(isThree({ x: HOOP.x, y: 1.2 })).toBe(false);
     for (const [x, points] of [[HOOP.x - 7.8, 3], [HOOP.x - 5, 2]] as const) { let made = 0; for (let i = 1; i < 30; i++) { const s = shootAt(alone(x, MID, i), TUNE.green); if (s.scored !== null || s.outcome) { while (!s.outcome) stepPlay(s, []); expect(s.outcome).toMatchObject({ type: 'made', points, by: 0 }); made++; } } expect(made).toBeGreaterThan(8); }
   });
+  it('makes open threes easier for a person, but not covered ones, twos or the computer', () => {
+    const at = (far: number, quick: boolean, guarded: number) => { const s = alone(HOOP.x - far); s.quick = quick; return jumperChance(s, s.players[0]!, TUNE.green, guarded); };
+    expect(at(7.6, true, 0)).toBeGreaterThan(at(7.6, false, 0) + 0.05); expect(at(7.6, true, 1)).toBeCloseTo(at(7.6, false, 1)); expect(at(5, true, 0)).toBeCloseTo(at(5, false, 0));
+  });
   it('rewards good timing', () => { const s = alone(HOOP.x - 6), p = s.players[0]!; expect(jumperChance(s, p, TUNE.green)).toBeGreaterThan(jumperChance(s, p, 0.55) + 0.25); expect(jumperChance(s, p, TUNE.green)).toBeGreaterThan(jumperChance(s, p, 1) + 0.25); });
   it('has a wider green zone for open and better shooters', () => {
     const width = (s: PlayState) => { const z = greenZone(s, s.players[0]!); return z.to - z.from; }, open = alone(HOOP.x - 6), tight = alone(HOOP.x - 6); Object.assign(tight.players[5]!, { x: HOOP.x - 5.2, y: MID, stun: 0 });
