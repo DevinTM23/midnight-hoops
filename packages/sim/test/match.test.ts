@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BONUS, clockText, createMatch, createPlay, flat, freeChance, HOOP, matchWinner, MID, nextPlay, periodSeconds, playFinished, simulate, stepMatch, stepPlay, totals, TUNE, type Match, type Outcome, type Side } from '../src/index.ts';
+import { BONUS, botInputs, createBot, clockText, createMatch, createPlay, flat, freeChance, HOOP, matchWinner, MID, nextPlay, periodSeconds, playFinished, simulate, stepMatch, stepPlay, totals, TUNE, type Match, type Outcome, type Side } from '../src/index.ts';
 
 const side = (n: number): Side => ({ players: Array(5).fill(flat(n)) }), options = { assist: 2, aimSpeed: 1 };
 const whole = (seed: number, a = 6, b = 6, seconds = 120) => { const m = createMatch(seed, [side(a), side(b)], seconds); let n = 0; while (!m.over && n++ < 900) { const s = nextPlay(m, options); simulate(m, s); playFinished(m, s); } return m; };
@@ -55,6 +55,19 @@ describe('fouls', () => {
 describe('who gets the ball', () => {
   it('a rebound or steal changes sides from where it happened', () => { const m = start(); force(m, 0, { type: 'rebound', x: 26 }); expect(m.turn).toBe(1); expect(m.start.x).toBeLessThan(5); expect(m.lines[1][1]!.rebounds).toBe(1); force(m, 0, { type: 'stolen', x: 18 }); expect(m.lines[1][1]!.steals).toBe(1); expect(m.lines[0][0]!.turnovers).toBe(1); });
   it('a ball the defense knocks out stays with the attack', () => { const m = start(); force(m, 0, { type: 'out', by: 7 }); expect(m.turn).toBe(0); expect(totals(m, 0).turnovers).toBe(0); force(m, 0, { type: 'out', by: 2 }); expect(m.turn).toBe(1); expect(m.lines[0][2]!.turnovers).toBe(1); });
+});
+describe('skipping', () => {
+  it('during a wind-up does not spoil the shot', () => {
+    let checked = 0;
+    for (let i = 1; i < 30; i++) {
+      const m = createMatch(i, [side(6), side(6)]), s = nextPlay(m, options), bot = createBot(i); while (!s.outcome && !s.meter) stepMatch(m, s, botInputs(bot, s));
+      if (!s.meter) continue;
+      // Watching the rest and skipping it must come to the same thing.
+      const watched = structuredClone({ m, s, bot }); while (!watched.s.outcome) stepMatch(watched.m, watched.s, botInputs(watched.bot, watched.s));
+      simulate(m, s, bot); expect(s.outcome).toEqual(watched.s.outcome); expect(s.shots).toEqual(watched.s.shots); checked++;
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
 });
 describe('playing defense', () => {
   const guarded = (seed = 1) => { const s = createPlay({ seed, defend: true }); while (!s.outcome && s.players[0]!.x < 18) stepPlay(s, []); return s; };

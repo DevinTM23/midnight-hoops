@@ -40,7 +40,7 @@ export class Game {
   /** Leaves the rest of their possession, free throws included, to the computer. */
   skip() {
     if (!this.skippable) return;
-    simulate(this.match, this.play); this.settle();
+    simulate(this.match, this.play, this.bot!); this.settle();
     while (this.match.free && this.match.turn === 1) { this.newPlay(); simulate(this.match, this.play); this.settle(); }
   }
   private settle() { this.report = playFinished(this.match, this.play); this.mode = 'result'; this.wait = this.play.free ? 0.9 : 1.4; }

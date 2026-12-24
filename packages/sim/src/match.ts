@@ -1,4 +1,4 @@
-import { botInputs, createBot } from './bot.ts';
+import { botInputs, createBot, type Bot } from './bot.ts';
 import { clamp, COURT, MID } from './court.ts';
 import { createPlay, stepPlay, type Outcome, type PlayInput, type PlayState, type Skill } from './play.ts';
 import { createRng, nextFloat, range, type Rng } from './rng.ts';
@@ -118,9 +118,8 @@ export function playFinished(m: Match, s: PlayState): PlayReport {
   m.start = fresh(m);
   return report(ended);
 }
-/** Lets the computer finish a possession straight away. */
-export function simulate(m: Match, s: PlayState) {
-  const bot = createBot(Math.floor(nextFloat(m.rng) * 0x7fffffff));
+/** Lets the computer finish a possession straight away. Pass the bot already playing it, so a shot being wound up is still let go on time. */
+export function simulate(m: Match, s: PlayState, bot: Bot = createBot(Math.floor(nextFloat(m.rng) * 0x7fffffff))) {
   s.aimSpeed = 1; s.guard = null;
   while (!s.outcome) stepMatch(m, s, botInputs(bot, s));
 }
