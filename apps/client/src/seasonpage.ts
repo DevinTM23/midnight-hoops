@@ -10,10 +10,13 @@ const LENGTH_NAMES = { 1: '1 game', 3: 'Best of 3', 7: 'Best of 7' } as const, n
 const button = (words: string, onclick: () => void, quiet = true, id?: string) => h('button', { type: 'button', class: quiet ? 'quiet' : null, id, onclick }, words);
 type Tab = 'standings' | 'bracket' | 'results' | 'players' | 'awards' | 'lineup';
 
+/** What had been won before a game. */
+export interface Before { mvp: boolean; champion: boolean }
+export const before = (s: Season): Before => ({ mvp: !!s.mvp, champion: s.champion !== null });
 /** Everything between the games of a season. */
 export class SeasonPage {
-  season = load(); private tab: Tab = 'standings'; private team: number | null = null;
-  constructor(private root: HTMLElement, private hooks: { play: (s: Season) => void; back: () => void; lift: (s: Season) => void; random: () => number }) {}
+  season = load(); private tab: Tab = 'standings'; private team: number | null = null; private earned = 0;
+  constructor(private root: HTMLElement, private hooks: { play: (s: Season) => void; back: () => void; lift: (s: Season) => void; random: () => number; /** Called with the season as it was before a game: pays for what was won. */ paid: (before: Before, played: boolean) => number }) {}
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.season)); } catch { /* Private windows can block this; the season then lasts for the visit. */ } }
   open() { if (this.season) this.home(); else this.pick(); }
   private put(...nodes: Node[]) { this.root.replaceChildren(h('div', { class: 'page' }, ...nodes)); this.root.scrollTop = 0; }
@@ -27,20 +30,22 @@ export class SeasonPage {
   home() {
     const s = this.season!, rival = nextRival(s), mine = s.rows[s.team]!, series = ownSeries(s), out = s.playoffs && rival === null && s.champion === null, tabs: [Tab, string][] = [...(s.playoffs ? [['bracket', 'Playoffs'] as [Tab, string]] : []), ['standings', 'Standings'], ['results', 'Games'], ['players', 'Player stats'], ['awards', 'MVP and leaders'], ['lineup', 'Lineup']];
     if (!s.playoffs && this.tab === 'bracket') this.tab = 'standings';
-    const last = s.results.at(-1), said = last ? `Last game: ${last.us > last.them ? 'won' : 'lost'} ${last.us}-${last.them} against the ${nick(last.rival)}.` : 'Your first game is up next.';
+    const last = s.results.at(-1), said = last ? `Last game: ${last.us > last.them ? 'won' : 'lost'} ${last.us}-${last.them} against the ${nick(last.rival)}.${this.earned ? ` +${this.earned} coins.` : ''}` : 'Your first game is up next.';
     const wins = series ? (series.a === s.team ? [series.wonA, series.wonB] : [series.wonB, series.wonA]) : null;
     const next = s.champion !== null
       ? [h('h2', {}, s.champion === s.team ? 'You are the champions!' : `The ${nick(s.champion)} are the champions`), h('div', { class: 'row-buttons' }, button('Play the next season', () => { this.season = nextSeason(s, this.hooks.random()); this.tab = 'standings'; this.save(); this.home(); }, false, 'next-day'), ...(s.champion === s.team ? [button('Watch the ceremony', () => this.hooks.lift(s))] : [])), ...(s.finalsMvp ? [h('p', {}, `Championship MVP: ${winnerOf(s.finalsMvp).name}. Season MVP: ${winnerOf(s.mvp!).name}.`)] : [])]
       : out ? [h('h2', {}, s.results.some((r) => r.round) ? 'Your season is over: knocked out' : 'You missed the playoffs'), h('p', {}, 'The others play on without you.'), h('div', { class: 'row-buttons' }, button('See who wins the championship', () => { playOut(s); this.save(); this.honor('finals'); }, false, 'next-day'))]
         : [h('h2', {}, s.playoffs ? `${ROUNDS[s.playoffs.length - 1]}${s.length > 1 ? `, game ${wins![0]! + wins![1]! + 1}` : ''}` : `Game ${s.day + 1} of ${GAMES}`), h('div', { class: 'match-up' }, swatch(rival!), h('span', {}, `Against the ${TEAMS[rival!]!.name}`), h('b', { title: 'Team rating' }, strength(rival!))),
           ...(wins && s.length > 1 ? [h('p', {}, wins[0] === wins[1] ? `The series is tied ${wins[0]}-${wins[1]}. First to ${(s.length + 1) / 2}.` : `You ${wins[0]! > wins[1]! ? 'lead' : 'trail'} the series ${wins[0]}-${wins[1]}. First to ${(s.length + 1) / 2}.`)] : []),
-          h('div', { class: 'row-buttons' }, button('Play', () => this.hooks.play(s), false, 'next-day'), button('Skip to the result', () => { skipDay(s); this.finished(); }))];
+          h('div', { class: 'row-buttons' }, button('Play', () => this.hooks.play(s), false, 'next-day'), button('Skip to the result', () => { const was = before(s); skipDay(s); const n = this.hooks.paid(was, false); this.earned = n; this.finished(); }))];
     const body = h('div', { class: 'tab-body' }), bar = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Season pages' }, ...tabs.map(([k, words]) => h('button', { type: 'button', 'aria-pressed': String(k === this.tab), onclick: () => { this.tab = k; for (const b of bar.children) b.setAttribute('aria-pressed', String(b.textContent === words)); body.replaceChildren(this.show(s)); } }, words)));
     body.append(this.show(s));
     this.put(h('div', { class: 'title' }, swatch(s.team), h('h1', {}, TEAMS[s.team]!.name), h('b', { title: 'Wins and losses' }, `${mine.won}-${mine.lost}`), h('span', {}, `Season ${s.year}${s.titles ? `, ${s.titles} ${s.titles === 1 ? 'championship' : 'championships'}` : ''}`), h('button', { type: 'button', class: 'quiet', onclick: this.hooks.back }, 'Main menu')),
       h('div', { class: 'next-game' }, ...next, h('p', { id: 'last-game' }, said)), bar, body, h('div', { class: 'foot' }, button('Start over with a new team', () => this.restart())));
     this.root.querySelector<HTMLElement>('#next-day')!.focus({ preventScroll: true });
   }
+  /** For a game played by hand, the coins are shown on the box score. */
+  forget() { this.earned = 0; }
   /** Saves a finished game, and shows the ceremony when it won the championship. */
   finished() { const s = this.season!; if (s.playoffs) this.tab = 'bracket'; this.save(); if (s.champion === s.team) this.hooks.lift(s); else if (s.champion !== null) this.honor('finals'); else if (s.day === GAMES) this.honor('season'); else this.home(); }
   /** The page that hands out an MVP award. */
@@ -52,7 +57,7 @@ export class SeasonPage {
   }
   private restart() { this.put(h('h1', {}, 'Start over?'), h('p', {}, 'This season and your championships will be erased.'), h('div', { class: 'row-buttons' }, button('Keep my season', () => this.home(), false), button('Erase and pick a team', () => this.pick()))); }
   private show(s: Season): Node {
-    if (this.tab === 'lineup') return lineupEditor(s.team, s.lineup, (l) => { s.lineup = l; this.save(); });
+    if (this.tab === 'lineup') return lineupEditor(squad(s.team), s.lineup, (l) => { s.lineup = l; this.save(); });
     if (this.tab === 'bracket') return this.bracket(s);
     const table = (cols: string[], rows: (string | number)[][], mine = -1) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { scope: 'col' }, c)))), h('tbody', {}, ...rows.map((r, i) => h('tr', { class: i === mine ? 'mine' : null }, h('th', { scope: 'row' }, r[0]!), ...r.slice(1).map((v) => h('td', {}, v)))))));
     if (this.tab === 'results') return s.results.length ? table(['Opponent', 'Result', 'Score', ''], [...s.results].reverse().map((r) => [TEAMS[r.rival]!.name, r.us > r.them ? 'Won' : 'Lost', `${r.us}-${r.them}`, r.round ? ROUNDS[r.round - 1]! : ''])) : h('p', {}, 'No games played yet.');

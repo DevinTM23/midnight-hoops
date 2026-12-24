@@ -41,7 +41,7 @@ test('settings pause the game and are remembered', async ({ page }) => {
   await page.reload(); await skipIntro(page); await page.locator('#menu').getByRole('button', { name: 'Settings' }).click(); await expect(page.getByLabel('Show magnet circles')).not.toBeChecked();
 });
 test('the menu fits on the screen, and the scoreboard waits for a game', async ({ page }) => {
-  await expect(page.locator('#hud')).toBeHidden(); for (const name of ['Play a game', 'How to play', 'Settings', 'Watch the intro']) await expect(page.locator('#menu').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#hud')).toBeHidden(); for (const name of ['Play a game', 'Season', 'My team and packs', 'How to play', 'Settings', 'Watch the intro']) await expect(page.locator('#menu').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'How to play' }).click(); await expect(page.locator('#help')).toBeVisible(); await page.getByRole('button', { name: 'Done' }).click();
   await begin(page); await expect(page.locator('#hud')).toBeVisible(); expect((await state(page)).mode).toBe('live'); await expect(page.locator('#open-settings')).toBeInViewport({ ratio: 1 });
@@ -93,4 +93,13 @@ test('the season MVP is named, and every team has stats', async ({ page }) => {
   await page.getByRole('button', { name: 'Player stats' }).click(); await page.getByLabel('Team').selectOption({ label: 'Denver Nuggets' }); await expect(page.locator('.tab-body')).toContainText('Nikola Jokić');
   await page.getByRole('button', { name: 'Skip to the result' }).click(); await expect(page.getByRole('heading', { name: 'Most Valuable Player' })).toBeVisible(); await page.getByRole('button', { name: 'Continue', exact: true }).click(); await expect(page.getByRole('heading', { name: 'First round' }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test('my team: first five, a pack, a game and its coins', async ({ page }) => {
+  await page.getByRole('button', { name: 'My team and packs' }).click(); await expect(page.getByRole('heading', { name: 'Your first five' })).toBeVisible(); await page.getByRole('button', { name: 'Turn over card 1' }).click(); await page.getByRole('button', { name: 'Turn them all over' }).click(); await expect(page.locator('.reveal .card:not(.back)')).toHaveCount(5); await page.getByRole('button', { name: 'See my team' }).click();
+  const coins = async () => Number((await page.locator('.title .coins').innerText()).replace(/\D/g, '')); expect(await coins()).toBe(250);
+  await page.getByRole('button', { name: 'Packs', exact: true }).click(); await expect(page.getByRole('button', { name: /All-Star pack/ })).toBeDisabled(); await page.getByRole('button', { name: /Rookie pack/ }).click(); await page.getByRole('button', { name: 'Turn them all over' }).click(); await page.getByRole('button', { name: 'Done' }).click(); const left = await coins(); expect(left).toBeLessThan(200);
+  await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'My team and packs' }).click(); expect(await coins()).toBe(left); await page.getByRole('button', { name: 'Album' }).click(); await expect(page.locator('.tab-body, .page')).toContainText('of 300 players');
+  await page.getByRole('button', { name: 'Games' }).click(); await page.locator('#club-play').click(); await expect(page.locator('#hud')).toContainText('YOU');
+  await page.evaluate(() => { const g = (window as any).hoops.game; g.match.score[0] = 90; for (let i = 0; i < 900000 && g.mode !== 'over'; i++) { if (g.mode === 'break') g.advance(); g.frame(1 / 60, []); } });
+  await expect(page.locator('#detail')).toContainText('You earned 250 coins'); await page.getByRole('button', { name: 'Back to my team' }).click(); expect(await coins()).toBe(left + 250); await expect(page.locator('#pick')).toContainText('You have beaten 1 of 30 teams'); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

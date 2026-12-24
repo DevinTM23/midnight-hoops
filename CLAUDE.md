@@ -21,6 +21,7 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - Ratings are our own estimates from published averages, never copied from another game. Fix a wrong one in `NUDGE` in `build-rosters.mjs`, not in `rosters.ts`.
 - Every player's skin, hair and beard are set by hand in `looks.ts`, and must match the real person; never pick them from the name. Add newcomers there (a test checks).
 - Rebounds are easier for the player only (`leapReach`, `leapOwn`): jumping as the ball comes down must work.
+- My team (`club.ts` rules, `clubpage.ts` pages, saved under `midnight-hoops.club.v1`): coins are earned by playing (little for skipped games) and never sold; pack odds are shown and tested; spares must never pay for the pack. Cards are saved by player name.
 - Awards (`awards.ts`): player of the game, season MVP after game 15, championship MVP. Other teams' games get made-up lines (`madeUpLines`) that add up to the score. Seasons saved before awards must still load (`fillIn`).
 - A three by the player's team gets a small pixel celebration (`party` in `render.ts`); the three styles take turns.
 - You wear your team's color; the computer's team is in white.
@@ -41,4 +42,4 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - The owner has asked for fights, coins, packs, trades, photos and online play. Coins are earned by playing and never bought with money.
 
 ## Next
-Built: intro, menu, full games between real NBA teams, seasons with playoffs and a championship. Agreed next, in order: coins and packs; being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.
+Built: intro, menu, full games between real NBA teams, seasons with playoffs and a championship. Coins and packs are built. Agreed next, in order: being the manager (lineup and bench, style, trades and free agents under a salary limit, an owner's goal; play, coach or skip each game); more seasons with a draft and aging. Also wanted: special moves, 3D moments, player career. Keep the repo private once real names are in.

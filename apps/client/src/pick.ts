@@ -21,9 +21,9 @@ export const teamGrid = (chosen: number | null, pick: (id: number) => void) => h
 /** A row of buttons, one of them pressed. */
 export function options<T>(name: string, list: readonly (readonly [T, string])[], chosen: T, pick: (v: T) => void) { const row = h('div', { class: 'levels', role: 'group', 'aria-label': name }, ...list.map(([v, words]) => h('button', { type: 'button', 'aria-pressed': String(v === chosen), onclick: (e: Event) => { pick(v); for (const b of row.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, words))); return row; }
 export const levels = (chosen: Difficulty, pick: (d: Difficulty) => void) => options('Difficulty', LEVELS, chosen, pick);
-/** The ten players: pick two and they trade places. */
-export function lineupEditor(team: number, from: Lineup, changed: (l: Lineup) => void) {
-  const people = squad(team), list = h('div', { class: 'squad' }), note = h('p', { role: 'status' }); let line = [...from], held: number | null = null;
+/** A team's players: pick two and they trade places. */
+export function lineupEditor(people: readonly Person[], from: Lineup, changed: (l: Lineup) => void) {
+  const list = h('div', { class: 'squad' }), note = h('p', { role: 'status' }); let line = [...from], held: number | null = null;
   const tap = (i: number) => {
     if (held === null) held = i; else {
       const a = line.indexOf(held), b = line.indexOf(i);
@@ -53,7 +53,7 @@ export class Picker {
   }
   private setup(c: Choice) {
     const t = TEAMS[c.team]!, total = h('b', {}, strength(c.team, c.lineups[c.team] ?? USUAL)), go = h('button', { type: 'button', id: 'tip-off', onclick: () => this.play(c) }, 'Tip off');
-    const five = lineupEditor(c.team, c.lineups[c.team] ?? USUAL, (line) => { c.lineups[c.team] = line; save(c); total.textContent = String(strength(c.team, line)); });
+    const five = lineupEditor(squad(c.team), c.lineups[c.team] ?? USUAL, (line) => { c.lineups[c.team] = line; save(c); total.textContent = String(strength(c.team, line)); });
     const rival = h('select', { id: 'rival', onchange: () => { c.rival = rival.value === '' ? null : Number(rival.value); save(c); } }, h('option', { value: '' }, 'Surprise me'), ...BY_NAME.filter((x) => x.id !== c.team).map((x) => h('option', { value: x.id, selected: x.id === c.rival }, `${x.name} (${strength(x.id)})`)));
     const level = levels(c.level, (k) => { c.level = k; save(c); });
     this.put(h('div', { class: 'title' }, swatch(c.team), h('h1', {}, t.name), total, h('button', { type: 'button', class: 'quiet', onclick: () => this.teams() }, 'Change team')),

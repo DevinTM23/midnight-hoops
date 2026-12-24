@@ -22,6 +22,8 @@ function rate(p) {
   if (p.seasons.length) {
     const a = average(p), per = 36 / Math.max(14, a.min);
     s = { shooting: 5.1 + (a.three - 0.34) * 24 + (a.ft - 0.76) * 7 + (a.pts - 10) * 0.12, inside: 5.3 + clamp((a.fg - 0.46) * 14, -1.2, 2) + (a.pts - 10) * 0.12 + tall * 0.18, passing: 2.9 + a.ast * per * 0.55 + a.ast * 0.22, defense: 3.5 + a.stl * per * 0.8 + a.blk * per * 0.95 + a.reb * per * 0.1 + (a.min - 20) * 0.04, speed };
+    // Somebody who rarely shoots is not among the very best shooters, however good the percentages look.
+    s.shooting = Math.min(s.shooting, 7 + a.pts * 0.13);
     // How much a coach trusts them says as much as the averages do.
     const trust = clamp((a.min - 22) * 0.05, -0.7, 0.6) - (a.games < 40 ? 0.4 : 0); for (const k of ['shooting', 'inside', 'passing', 'defense']) s[k] += trust;
     p.value = a.min * 0.09 + a.pts * 0.16 + a.reb * 0.08 + a.ast * 0.14 + (a.stl + a.blk) * 0.3; p.ast = a.ast; if (p.twoWay) p.value -= 1;

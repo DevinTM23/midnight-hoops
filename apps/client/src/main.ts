@@ -1,5 +1,5 @@
 import './style.css';
-import { BONUS, clockText, DIFFICULTY, finishDay, handler, nextRival, fielded, lineupOr, overall, matchWinner, periodName, seasonMatch, type Season, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
+import { BONUS, clockText, clubFive, clubResult, gameCoins, MVP_COINS, TITLE_COINS, DIFFICULTY, finishDay, handler, nextRival, fielded, lineupOr, overall, matchWinner, periodName, seasonMatch, type Difficulty, type Season, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
 import { byId as $ } from './dom.ts';
 import { Game } from './game.ts';
 import { Gestures } from './input.ts';
@@ -7,13 +7,14 @@ import { MenuScene } from './menu.ts';
 import { Renderer } from './render.ts';
 import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
-import { SeasonPage } from './seasonpage.ts';
+import { before, SeasonPage, type Before } from './seasonpage.ts';
+import { ClubPage } from './clubpage.ts';
 import { playReel, type Reel } from './reel.ts';
 import { cue, listenForStart, setCrowd, setVolume } from './sound.ts';
 import { playOpening } from './splash.ts';
 import { Picker, type Choice } from './pick.ts';
 import { lookOf } from './looks.ts';
-import { club, kitOf, sides, type Club } from './teams.ts';
+import { club, kitOf, myClub, sides, type Club } from './teams.ts';
 
 const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
 const seedParam = Number(new URLSearchParams(location.search).get('seed')), random = () => crypto.getRandomValues(new Uint32Array(1))[0]!, seed = Number.isSafeInteger(seedParam) && seedParam > 0 ? seedParam : random();
@@ -92,28 +93,39 @@ function hud(now: number) {
   if (key === shown) return;
   shown = key;
   // Counted at the final horn, so that closing the page cannot undo it.
-  if (mode === 'over' && inSeason && !counted) { counted = true; finishDay(inSeason, m.score, m.lines[0], m.lines[1]); seasons.save(); }
+  if (mode === 'over' && !counted) {
+    counted = true; const won = matchWinner(m) === 0;
+    if (inSeason) { const was = before(inSeason); finishDay(inSeason, m.score, m.lines[0], m.lines[1]); seasons.save(); seasons.forget(); earned = pay(inSeason.level, won, true, inSeason, was); }
+    else if (inClub) { const extra = clubResult(clubs.club, inClub.rival, won); earned = pay(inClub.level, won, true) + extra; clubs.earn(extra); }
+    else earned = pay(choice!.level, won, true);
+  }
   const sheet = mode === 'break' || mode === 'over';
   banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, teams)] : [])); showLesson(mode === 'ready' || mode === 'paused');
   const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
-  const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', inSeason ? 'Continue the season' : 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
-  $('quit').hidden = mode === 'break' || (mode === 'over' && !!inSeason); text($('quit'), inSeason ? 'Leave this game' : 'Main menu');
+  const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', `${m.period > 4 ? 'Final, in overtime.' : 'Final.'} You earned ${earned} coins.`, inSeason ? 'Continue the season' : inClub ? 'Back to my team' : 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
+  $('quit').hidden = mode === 'break' || (mode === 'over' && !!(inSeason || inClub)); text($('quit'), inSeason || inClub ? 'Leave this game' : 'Main menu');
   text($('title'), title!); text($('detail'), detail!); text(next, button!);
   if (!banner.hidden) { banner.scrollTop = 0; next.focus({ preventScroll: true }); }
 }
 
-/** Picks how somebody is drawn, the same every time. These are not portraits. */
 /** Starts a new game with the ball already in play. */
 function fresh(from: number) {
   const c = choice!, others = TEAMS.filter((t) => t.id !== c.team), rival = c.rival ?? others[from % others.length]!.id;
   dress(club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)); kickOff(() => game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60));
 }
+/** The game being played with your own team. */
+let inClub: { rival: number; level: Difficulty } | null = null, earned = 0;
+/** Pays for a finished game, and for awards it won. Those pay a fifth when the game was skipped. */
+function pay(level: Difficulty, won: boolean, played: boolean, s?: Season, was?: Before): number {
+  const prize = s && was ? (s.mvp && !was.mvp && s.mvp.team === s.team ? MVP_COINS : 0) + (s.champion === s.team && !was.champion ? TITLE_COINS : 0) : 0, n = gameCoins({ won, level, minutes: settings.quarter, played }) + (played ? prize : prize / 5);
+  clubs.earn(n); return n;
+}
 function dress(us: Club, them: Club) {
   teams = [us, them]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => lookOf(p.name)), teams[1].five.map((p) => lookOf(p.name))];
 }
 function kickOff(set: () => void) {
-  gestures.cancel(); gestures.poll(0); stand(); set(); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
-const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { if (inSeason) { inSeason = null; show('pick'); seasons.finished(); } else fresh(random()); } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
+  gestures.cancel(); gestures.poll(0); stand(); set(); game.setOptions(options()); counted = false; game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
+const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { if (inSeason) { inSeason = null; show('pick'); seasons.finished(); } else if (inClub) { inClub = null; show('pick'); clubs.home('games'); } else fresh(random()); } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
 skip.addEventListener('click', skipIt);
@@ -161,15 +173,20 @@ function watch() {
 }
 /** A seed in the address gives the same first game every time. */
 let first = true;
-const picker = new Picker($('pick'), (c) => { choice = c; show('game'); inSeason = null; fresh(first ? seed : random()); first = false; }, () => show('menu'));
+const picker = new Picker($('pick'), (c) => { choice = c; show('game'); inSeason = inClub = null; fresh(first ? seed : random()); first = false; }, () => show('menu'));
 $('play').addEventListener('click', () => { show('pick'); picker.open(); });
-$('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); if (inSeason) { inSeason = null; show('pick'); seasons.home(); } else show('menu'); });
+$('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); if (inSeason) { inSeason = null; show('pick'); seasons.home(); } else if (inClub) { inClub = null; show('pick'); clubs.home('games'); } else show('menu'); });
 /** The season game being played, if it is one, and whether it has been counted. */
 let inSeason: Season | null = null, counted = false;
 const seasons = new SeasonPage($('pick'), {
-  random, back: () => show('menu'), lift,
-  play(s) { const rival = nextRival(s)!; inSeason = s; counted = false; show('game'); dress(club(s.team, s.lineup, true), club(rival, USUAL, false)); kickOff(() => game.beginWith(seasonMatch(s, settings.quarter * 60))); },
+  random, back: () => show('menu'), lift, paid: (was, played) => { const s = seasons.season!, last = s.results.at(-1)!; return pay(s.level, last.us > last.them, played, s, was); },
+  play(s) { const rival = nextRival(s)!; inSeason = s; inClub = null; show('game'); dress(club(s.team, s.lineup, true), club(rival, USUAL, false)); kickOff(() => game.beginWith(seasonMatch(s, settings.quarter * 60))); },
 });
+const clubs = new ClubPage($('pick'), {
+  random, back: () => show('menu'),
+  play(rival, level) { inClub = { rival, level }; inSeason = null; show('game'); dress(myClub(clubFive(clubs.club)), club(rival, USUAL, false)); kickOff(() => game.begin(random(), sides(...teams, DIFFICULTY[level]), settings.quarter * 60)); },
+});
+$('club').addEventListener('click', () => { show('pick'); clubs.open(); });
 $('season').addEventListener('click', () => { show('pick'); seasons.open(); });
 /** The trophy ceremony. Without 3D, the words alone. */
 async function lift(s: Season) {

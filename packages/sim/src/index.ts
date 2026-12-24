@@ -8,3 +8,4 @@ export * from './match.ts';
 export * from './teams.ts';
 export * from './season.ts';
 export * from './awards.ts';
+export * from './club.ts';
