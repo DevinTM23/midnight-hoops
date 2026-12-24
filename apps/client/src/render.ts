@@ -1,7 +1,8 @@
-import { ARC, BOARD, COURT, greenZone, inGreen, HOOP, MID, PAINT, passTarget, previewPass, reboundHero, type PlayState } from '@midnight-hoops/sim';
+import { BOARD, COURT, greenZone, inGreen, HOOP, MID, passTarget, previewPass, reboundHero, type PlayState } from '@midnight-hoops/sim';
 import { box, digits, disc, ring, stroke } from './pixels.ts';
 import { sprite, type Kit, type Pose, type Look } from './sprites.ts';
 import { EXTRAS } from './looks.ts';
+import { MIDNIGHT, paint, type Floor } from './floors.ts';
 
 /** Pixels per metre: along the court, across it (squashed for the side-on view), and up. */
 export const PX = 17;
@@ -12,13 +13,13 @@ const W = Math.round(COURT.length * PX), H = Math.round(COURT.width * PY);
 /** Drawing pixels to a unit. Every one of them is shown as a block of whole screen pixels, so edges stay sharp. */
 const D = 1.6;
 /** The empty court and the crowd, drawn once. */
-function drawCourt(): HTMLCanvasElement {
+export function drawCourt(floor: Floor): HTMLCanvasElement {
   const c = document.createElement('canvas'), M = Math.round(MARGIN * D), w = Math.round(W * D), h = Math.round(H * D), full = [w + M * 2, h + M * 2] as const;
   [c.width, c.height] = full;
   const g = c.getContext('2d')!;
   g.fillStyle = '#100e26'; g.fillRect(0, 0, ...full);
   // The crowd stays dim, so that the players stand out.
-  const coats = ['#3b2a8c', '#5a4bb0', '#2a3566', '#a03340', '#46507e', '#b8963a', '#8a93b8'];
+  const own = floor.key ?? floor.ends ?? floor.ink, coats = [own, own, floor.words, '#2a3566', '#46507e', '#8a93b8', '#d8dbe8'];
   for (let y = 2, r = 0; y < full[1]; y += 11, r++) for (let x = r % 2 ? 1 : 6; x < full[0]; x += 11) {
     const n = Math.imul(x * 73 + y * 151, 2654435761) >>> 0;
     g.fillStyle = coats[(n >>> 5) % coats.length]!; g.fillRect(x, y + 4, 8, 6); g.fillStyle = ['#e8b88f', '#a86f45', '#cf9565', '#7a4a2c'][n % 4]!; g.fillRect(x + 2, y, 4, 4);
@@ -26,28 +27,26 @@ function drawCourt(): HTMLCanvasElement {
   g.fillStyle = 'rgba(12,10,32,.58)'; g.fillRect(0, 0, ...full);
   g.translate(M, M);
   const px = PX * D, py = PY * D;
-  g.fillStyle = '#0c0a20'; g.fillRect(-35, -22, w + 70, h + 44); g.fillStyle = '#174f5c'; g.fillRect(-32, -19, w + 64, h + 38);
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
-  // Floorboards, kept faint
-  for (let y = 0, r = 0; y < h; y += 7, r++) for (let x = -((r * 47) % 74); x < w; x += 74) { g.fillStyle = ['#e1ae6d', '#dba663', '#e0ac6a', '#d9a35f'][(Math.imul(x * 31 + r * 977 + 5, 2654435761) >>> 0) % 4]!; g.fillRect(x, y, 74, 7); g.fillStyle = '#cf9a55'; g.fillRect(x, y, 1, 7); }
-  const white = '#ffffff', bend = HOOP.x - Math.sqrt(ARC.radius ** 2 - ARC.corner ** 2), turn = Math.asin(ARC.corner / ARC.radius);
-  const curve = (x: number, r: number, from = 0, to = Math.PI * 2) => { g.fillStyle = white; ring(g, x * px, MID * py, r * px, r * py, 2, from, to); };
-  for (const right of [true, false]) {
-    const X = (x: number) => (right ? x : COURT.length - x), base = right ? Math.PI : 0, x = Math.min(X(PAINT.from), X(COURT.length)) * px, pw = (COURT.length - PAINT.from) * px, top = (MID - PAINT.halfWidth) * py, ph = PAINT.halfWidth * 2 * py;
-    g.fillStyle = white; box(g, x - 1, top - 1, pw + 2, ph + 2); g.fillStyle = '#1f6f7a'; box(g, x + 1, top + 1, pw - 2, ph - 2);
-    curve(X(PAINT.from), 1.83); curve(X(HOOP.x), 1.22, base - Math.PI / 2, base + Math.PI / 2); curve(X(HOOP.x), ARC.radius, base - turn, base + turn);
-    for (const y of [MID - ARC.corner, MID + ARC.corner]) box(g, Math.min(X(bend), X(COURT.length)) * px, y * py - 1, (COURT.length - bend) * px, 2);
-  }
-  box(g, w / 2 - 1, 0, 2, h); curve(COURT.half, 1.83); curve(COURT.half, 0.61);
-  box(g, 0, 0, w, 2); box(g, 0, h - 2, w, 2); box(g, 0, 0, 2, h); box(g, w - 2, 0, 2, h);
-  g.restore();
+  const eo = 32 / px, so = 19 / py; g.fillStyle = '#0c0a20'; g.fillRect(-35, -22, w + 70, h + 44);
+  const at = (n: number, k: number) => Math.round(n * k);
+  paint({ g, kx: px, ky: py, endOut: eo, sideOut: so, board: [2.75, 0.36], grainOf: (i) => (Math.imul(Math.imul(i + 11, 2654435761) ^ (i << 7), 1597334677) >>> 16 & 1023) / 1024,
+    rect(x, y, rw, rh, color) { g.fillStyle = color; const x0 = at(x, px), y0 = at(y, py); g.fillRect(x0, y0, Math.max(rw < 0.1 ? 2 : 1, at(x + rw, px) - x0), Math.max(rh < 0.1 ? 2 : 1, at(y + rh, py) - y0)); },
+    disc(x, y, r, color) { g.fillStyle = color; disc(g, x * px, y * py, r * px, r * py); }, arc(x, y, r, color, from = 0, to = Math.PI * 2, thick = 1) { g.fillStyle = color; ring(g, x * px, y * py, r * px, r * py, Math.round(2 * Math.min(1.5, thick)), from, to); },
+    text(words, x, y, tall, wide, color, turn = 0) {
+      // Letters are drawn apart and hardened, so they stay as crisp as the rest
+      const n = document.createElement('canvas'), q = n.getContext('2d')!, kx = turn ? py : px, ky = turn ? px : py; q.font = `900 ${Math.round(tall * ky * 1.12)}px system-ui, sans-serif`; const s = Math.min(1.15, (wide * kx) / q.measureText(words).width), tw = Math.ceil(q.measureText(words).width * s) + 4, th = Math.ceil(tall * ky * 1.4);
+      n.width = turn ? th : tw; n.height = turn ? tw : th; q.translate(n.width / 2, n.height / 2); q.rotate((turn * Math.PI) / 2); q.scale(s, 1); q.font = `900 ${Math.round(tall * ky * 1.12)}px system-ui, sans-serif`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = color; q.fillText(words, 0, 1);
+      const d = q.getImageData(0, 0, n.width, n.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i]! > 120 ? 255 : 0; q.putImageData(d, 0, 0); g.drawImage(n, Math.round(x * px - n.width / 2), Math.round(y * py - n.height / 2));
+    } }, floor);
   return c;
 }
 const p0 = (p: { slot: number; style: number; since: number }) => ({ ...p, t: (performance.now() - p.since) / 1000 });
 export class Renderer {
   /** Everything is drawn small on `sheet`, then enlarged by a whole number onto the screen. */
   private sheet = document.createElement('canvas'); private g = this.sheet.getContext('2d')!; private screen: CanvasRenderingContext2D; private zoom = 1;
-  private court = drawCourt();
+  private court = drawCourt(MIDNIGHT); private floor = MIDNIGHT;
+  /** Lays the floor of whoever is at home. */
+  lay(floor: Floor) { if (floor !== this.floor) { this.floor = floor; this.court = drawCourt(floor); } }
   showCircles = true;
   private shake = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Where the pull-back is, relative to the player, in screen pixels. */
@@ -182,7 +181,7 @@ export class Renderer {
   private hoop(X: (m: number) => number, Y: (m: number) => number, Z: (m: number) => number, side: 1 | -1, swish: boolean) {
     const g = this.g, at = (x: number) => (side > 0 ? x : COURT.length - x), bx = Math.round(X(at(BOARD.x)) * D), hx = Math.round(X(at(HOOP.x)) * D), base = Math.round(X(at(COURT.length + 0.9)) * D), up = (m: number) => Math.round((Y(MID) - Z(m)) * D), floor = up(0);
     // Stand and arm
-    g.fillStyle = '#2a2f4a'; g.fillRect(base - 3, up(3.3), 7, floor - up(3.3)); g.fillRect(Math.min(base, bx), up(3.4), Math.abs(base - bx), 5); g.fillStyle = '#c8323c'; g.fillRect(base - 5, up(1.6), 11, floor - up(1.6));
+    g.fillStyle = '#2a2f4a'; g.fillRect(base - 3, up(3.3), 7, floor - up(3.3)); g.fillRect(Math.min(base, bx), up(3.4), Math.abs(base - bx), 5); g.fillStyle = this.floor.key ?? this.floor.ends ?? this.floor.ink; g.fillRect(base - 5, up(1.6), 11, floor - up(1.6));
     const top = Math.round((Y(MID - BOARD.halfWidth) - Z(BOARD.top)) * D), bottom = Math.round((Y(MID + BOARD.halfWidth) - Z(BOARD.bottom)) * D);
     g.fillStyle = '#10183f'; g.fillRect(bx - 2, top - 2, 7, bottom - top + 4); g.fillStyle = '#e8f2ff'; g.fillRect(bx, top, 3, bottom - top);
     // Net, then the rim over it

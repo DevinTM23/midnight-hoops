@@ -1,6 +1,7 @@
 import { playerOfGame, totals, type Line, type Match } from '@midnight-hoops/sim';
 import { h } from './dom.ts';
-import { portraitOf, statRow } from './portrait.ts';
+import { photo } from './photo.ts';
+import { statRow } from './portrait.ts';
 import type { Club } from './teams.ts';
 
 const head = (first: string, cols: readonly (readonly [string, string])[]) => h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, first), ...cols.map(([t, title]) => h('th', { scope: 'col', title }, t))));
@@ -13,6 +14,6 @@ export function scoresheet(m: Match, teams: readonly [Club, Club]): HTMLElement 
   const row = (side: 0 | 1) => h('tr', {}, h('th', { scope: 'row' }, teams[side].name), ...quarters.map((_, i) => h('td', {}, played[i]?.[side] ?? '-')), h('td', { class: 'total' }, m.score[side]));
   const box = (side: 0 | 1) => h('table', {}, head(teams[side].name, COLS), h('tbody', {}, ...m.lines[side].map((l, i) => h('tr', {}, h('th', { scope: 'row' }, teams[side].names[i]!), ...cells(l))), h('tr', {}, h('th', { scope: 'row' }, 'Team'), ...cells(totals(m, side)))));
   const best = m.over ? playerOfGame(m) : null, star = best && teams[best.side].five[best.slot]!;
-  const award = best && star ? [h('div', { class: 'honor', id: 'player-of-game' }, portraitOf(star, teams[best.side].home), h('div', {}, h('h2', {}, 'Player of the game'), h('b', {}, star.name), statRow(m.lines[best.side][best.slot]!)))] : [];
+  const award = best && star ? [h('div', { class: 'honor', id: 'player-of-game' }, photo(star, teams[best.side].home), h('div', {}, h('h2', {}, 'Player of the game'), h('b', {}, star.name), statRow(m.lines[best.side][best.slot]!)))] : [];
   return h('div', {}, ...award, h('table', {}, head('Team', [...quarters, ['T', 'Total']]), h('tbody', {}, row(0), row(1))), box(0), box(1));
 }

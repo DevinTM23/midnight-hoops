@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COURT } from '@midnight-hoops/sim';
+import type { Floor } from './floors.ts';
 import { arena, type Arena, BALL, Bits, engine, follow } from './arena3d.ts';
 import { arm, figure, legs, mix, reach, relax, scrap, settle, side, smooth, type Dress, type Figure } from './body3d.ts';
 import type { Reel } from './reel.ts';
@@ -39,8 +40,8 @@ export function podium(world: Arena, team: readonly Figure[], bits: Bits, colors
   } };
 }
 /** The ceremony on its own. It runs until it is closed. */
-export function ceremony(canvas: HTMLCanvasElement, five: readonly Dress[]): Reel {
-  const { gl, camera, resize } = engine(canvas, true), world = arena(), { scene } = world, bits = new Bits(1100); scene.add(bits.mesh);
+export function ceremony(canvas: HTMLCanvasElement, five: readonly Dress[], floor: Floor): Reel {
+  const { gl, camera, resize } = engine(canvas, true), world = arena(floor), { scene } = world, bits = new Bits(1100); scene.add(bits.mesh);
   const team = five.map((d, i) => { const f = figure(d, i === 0); scene.add(f.root); return f; }), show = podium(world, team, bits, [five[0]!.shirt, five[0]!.shade, '#ffd23f', '#ffffff'], camera); let before = 0;
   return { resize, draw(t) { const dt = Math.min(0.05, Math.max(0, t - before)); before = t; show.draw(t); bits.step(dt); gl.render(scene, camera); }, dispose() { scrap(scene, gl); } };
 }

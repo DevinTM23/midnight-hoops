@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { headOf } from './head3d.ts';
+import type { Look } from './sprites.ts';
 
 /** How one player looks in 3D. */
-export interface Dress { shirt: string; shade: string; shorts: string; skin: string; number: number; name?: string; hair?: string; style?: 's' | 'a' | 't' | 'l' | 'n'; beard?: boolean }
+export interface Dress extends Look { shirt: string; shade: string; shorts: string; number: number; name?: string; /** Height in inches. */ inches?: number }
 /** Joints: index 0 is the player's right side, 1 their left. They face +x. */
-export interface Figure { root: THREE.Group; body: THREE.Group; chest: THREE.Object3D; head: THREE.Object3D; shoulders: THREE.Object3D[]; elbows: THREE.Object3D[]; hands: THREE.Object3D[]; hips: THREE.Object3D[]; knees: THREE.Object3D[]; ankles: THREE.Object3D[]; joints: THREE.Object3D[]; touch: [THREE.Object3D, number, number, number][]; /** Hands are carrying weight, as in a push-up. */ press: boolean; last: { t: number; turns: THREE.Quaternion[] } | null }
+export interface Figure { /** Upper eyelids, and seconds between blinks. */ lids: THREE.Object3D[]; beat: number; /** Scale of the whole body. */ size: number; root: THREE.Group; body: THREE.Group; chest: THREE.Object3D; head: THREE.Object3D; shoulders: THREE.Object3D[]; elbows: THREE.Object3D[]; hands: THREE.Object3D[]; hips: THREE.Object3D[]; knees: THREE.Object3D[]; ankles: THREE.Object3D[]; joints: THREE.Object3D[]; touch: [THREE.Object3D, number, number, number][]; /** Hands are carrying weight, as in a push-up. */ press: boolean; last: { t: number; turns: THREE.Quaternion[] } | null }
 
 export const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -26,6 +28,8 @@ function jerseyMap(d: Dress) {
     g.fillStyle = d.shade; g.textAlign = 'center'; g.font = '900 92px sans-serif'; g.fillText(String(d.number), W * 0.25, 170); g.font = '900 112px sans-serif'; g.fillText(String(d.number), W * 0.75, 180);
   });
 }
+/** Arms with tattoos: dark, soft shapes over the skin. */
+function inkMap(skin: string, seed: number) { return cloth(256, 256, (g) => { g.fillStyle = skin; g.fillRect(0, 0, 256, 256); g.strokeStyle = g.fillStyle = 'rgba(22,24,34,.5)'; const r = (i: number) => { const s = Math.sin((i + seed * 3.7) * 78.23) * 43758.5; return s - Math.floor(s); }; g.lineCap = 'round'; for (let i = 0; i < 46; i++) { const x = r(i) * 256, y = r(i + 70) * 236, k = 7 + r(i + 140) * 15; g.lineWidth = 1.5 + r(i + 9) * 3; g.beginPath(); if (i % 3 === 0) g.arc(x, y, k, r(i + 5) * 6, r(i + 5) * 6 + 4); else if (i % 3 === 1) { g.moveTo(x - k, y); g.bezierCurveTo(x - k / 2, y - k * 1.5, x + k / 2, y + k * 1.5, x + k, y); } else { for (let q = 0; q < 5; q++) g.lineTo(x + Math.cos(q * 2.51) * k * 0.7, y + Math.sin(q * 2.51) * k * 0.7); } g.stroke(); } }); }
 /** One slice through a shape: height, depth front to back, width side to side, and where its middle sits. */
 type Slice = readonly [y: number, deep: number, wide: number, forward?: number, sideways?: number];
 /** Skins a stack of slices. `square` above 2 makes them boxier than an ellipse, and `loose` ripples the surface like cloth. */
@@ -42,42 +46,36 @@ function loft(slices: readonly Slice[], around: number, square = 2, loose = 0, r
 }
 
 /** A basketball player: sleeveless jersey, long shorts, bare arms, high socks and sneakers. */
-export function figure(d: Dress, band = false): Figure {
-  const root = new THREE.Group(), body = new THREE.Group(), n = 22, m = 14, rows = 3; root.add(body);
+export function figure(d: Dress, star = false): Figure {
+  // Taller and heavier players are drawn that way
+  const size = Math.min(1.24, Math.max(0.96, (d.inches ?? 79) / 72.5)), build = Math.min(1.16, Math.max(0.9, 1 + ((d.pounds / 215) / (((d.inches ?? 79) / 79) ** 2) - 1) * 0.6)), band = d.band || (star && d.inches === undefined ? d.shade : ''), thick = (s: readonly Slice[], k = build): Slice[] => s.map(([y, a, b, x = 0, z = 0]) => [y, a * k, b * k, x, z]);
+  const root = new THREE.Group(), body = new THREE.Group(), n = 22, m = 14, rows = 3; root.add(body); root.scale.setScalar(size);
   const std = (color: string, roughness = 0.9, more: object = {}) => new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide, ...more });
   const put = (p: THREE.Object3D, g: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; p.add(o); return o; };
   const joint = (p: THREE.Object3D, x: number, y: number, z: number) => { const j = new THREE.Object3D(); j.position.set(x, y, z); p.add(j); return j; };
-  const skin = std(d.skin, 0.5), jersey = std('#ffffff', 0.8, { map: jerseyMap(d) }), shorts = std(d.shorts, 0.8), trim = std(d.shade, 0.6), dark = std('#15151c', 0.6), white = std('#f6f3ec', 0.8), sole = std('#ffffff', 0.5);
-  put(body, loft([[HIP + 0.12, 0.112, 0.15], [HIP + 0.02, 0.135, 0.172], [HIP - 0.08, 0.14, 0.185], [HIP - 0.15, 0.03, 0.06]], n, 2.3, 0, rows), shorts); put(body, loft([[HIP + 0.125, 0.122, 0.16], [HIP + 0.085, 0.127, 0.165]], n, 2.3, 0, 1), trim);
+  const skin = std(d.skin, 0.6), inked = d.ink ? std('#ffffff', 0.6, { map: inkMap(d.skin, d.number) }) : skin, jersey = std('#ffffff', 0.8, { map: jerseyMap(d) }), shorts = std(d.shorts, 0.8), trim = std(d.shade, 0.6), white = std('#f6f3ec', 0.8), sole = std('#ffffff', 0.5);
+  put(body, loft(thick([[HIP + 0.12, 0.112, 0.15], [HIP + 0.02, 0.135, 0.172], [HIP - 0.08, 0.14, 0.185], [HIP - 0.15, 0.03, 0.06]]), n, 2.3, 0, rows), shorts); put(body, loft(thick([[HIP + 0.125, 0.122, 0.16], [HIP + 0.085, 0.127, 0.165]]), n, 2.3, 0, 1), trim);
   const chest = joint(body, 0, HIP + 0.06, 0);
-  put(chest, loft([[0.5, 0.055, 0.075], [0.485, 0.08, 0.125], [0.44, 0.112, 0.165], [0.34, 0.132, 0.185], [0.2, 0.122, 0.168], [0.05, 0.115, 0.152], [-0.06, 0.128, 0.165]], n, 2.3, 0.012, rows), jersey);
-  put(chest, loft([[0.67, 0.05, 0.048, 0.006], [0.56, 0.054, 0.056], [0.5, 0.062, 0.085], [0.455, 0.07, 0.14]], m, 2, 0, rows), skin); put(chest, new THREE.TorusGeometry(0.074, 0.011, 8, n), trim, 0.004, 0.5, 0).rotation.set(Math.PI / 2, 0.16, 0);
-  const head = joint(chest, 0.012, 0.58, 0), hair = std(d.hair ?? '#17110f', 0.95);
-  put(head, new THREE.SphereGeometry(0.108, 20, 16), skin, 0.004, 0.115, 0, 0.98, 1.18, 0.86); put(head, new THREE.SphereGeometry(0.07, 14, 10), skin, 0.03, 0.035, 0, 0.95, 0.8, 0.9); put(head, new THREE.ConeGeometry(0.017, 0.046, 8), skin, 0.115, 0.1, 0).rotation.z = -0.25;
-  if (d.style !== 'n') put(head, new THREE.SphereGeometry(0.114, 20, 12, 0, Math.PI * 2, 0, 1.35), hair, -0.01, 0.14, 0, 1, 1.08, 0.9);
-  if (d.style === 'a') put(head, new THREE.SphereGeometry(0.15, 18, 14), hair, -0.045, 0.2, 0, 0.95, 0.85, 1);
-  if (d.style === 't') for (let i = 0; i < 15; i++) { const u = (i % 5) / 4 - 0.5, row = Math.floor(i / 5); put(head, new THREE.CapsuleGeometry(0.015, 0.075, 3, 6), hair, [0.02, -0.055, -0.105][row]!, [0.265, 0.225, 0.12][row]!, u * 0.17).rotation.z = [-0.3, 0.6, 0.1][row]!; }
-  if (d.style === 'l') put(head, new THREE.SphereGeometry(0.1, 16, 12), hair, -0.055, 0.06, 0, 0.7, 1.3, 1.02);
-  if (d.beard) put(head, new THREE.SphereGeometry(0.073, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), hair, 0.031, 0.036, 0, 0.98, 0.86, 0.95);
-  for (const s of [-1, 1]) { put(head, new THREE.SphereGeometry(0.017, 10, 8), sole, 0.094, 0.122, s * 0.037, 0.7, 0.8, 1); put(head, new THREE.SphereGeometry(0.0095, 8, 6), dark, 0.106, 0.122, s * 0.037); put(head, new THREE.BoxGeometry(0.012, 0.009, 0.042), hair, 0.103, 0.15, s * 0.037); put(head, new THREE.SphereGeometry(0.024, 8, 8), skin, 0, 0.105, s * 0.096, 0.8, 1.2, 0.5); }
-  put(head, new THREE.BoxGeometry(0.01, 0.012, 0.05), dark, 0.099, 0.052, 0);
-  if (band) put(head, new THREE.CylinderGeometry(0.111, 0.111, 0.03, 24, 1, true), trim, -0.002, 0.172, 0, 1, 1, 0.9);
+  put(chest, loft(thick([[0.51, 0.066, 0.078], [0.49, 0.088, 0.122], [0.45, 0.112, 0.158], [0.35, 0.134, 0.182], [0.22, 0.122, 0.166], [0.06, 0.112, 0.15], [-0.06, 0.128, 0.165]]), n, 2.4, 0.012, rows), jersey);
+  put(chest, loft(thick([[0.62, 0.05, 0.048, 0.004], [0.55, 0.052, 0.054], [0.515, 0.058, 0.075], [0.488, 0.058, 0.1], [0.455, 0.06, 0.145], [0.4, 0.05, 0.14]], (1 + build) / 2), m + 6, 2, 0, rows), skin); put(chest, new THREE.TorusGeometry(0.071, 0.008, 8, n), trim, 0.004, 0.51, 0).rotation.set(Math.PI / 2, 0.16, 0);
+  const head = joint(chest, 0.012, 0.55, 0), hood = headOf(d, band); hood.scale.setScalar(1.02 / Math.sqrt(size)); head.add(hood);
   const shoulders: THREE.Object3D[] = [], elbows: THREE.Object3D[] = [], hands: THREE.Object3D[] = [], hips: THREE.Object3D[] = [], knees: THREE.Object3D[] = [], ankles: THREE.Object3D[] = [];
   for (const s of [-1, 1]) {
     const a = joint(chest, 0, 0.43, s * 0.2);
-    put(a, new THREE.SphereGeometry(0.069, m, 12), skin, 0, 0, 0, 1, 1, 0.95); put(a, loft([[0.02, 0.06, 0.055], [-0.1, 0.057, 0.055], [-0.2, 0.049, 0.046], [-UPPER, 0.042, 0.04]], m, 2, 0, rows), skin);
-    const e = joint(a, 0, -UPPER, 0); put(e, new THREE.SphereGeometry(0.043, m, 10), skin); put(e, loft([[0, 0.042, 0.041], [-0.08, 0.045, 0.042], [-0.2, 0.034, 0.031], [-0.26, 0.029, 0.031]], m, 2, 0, rows), skin); if (band) put(e, new THREE.CylinderGeometry(0.04, 0.038, 0.05, m), trim, 0, -0.21, 0);
+    put(a, loft(thick([[0.05, 0.001, 0.001, 0, -s * 0.02], [0.045, 0.024, 0.028, 0, -s * 0.018], [0.031, 0.045, 0.044, 0, -s * 0.012], [0.004, 0.061, 0.056, 0, -s * 0.003], [-0.045, 0.069, 0.063], [-0.1, 0.06, 0.056], [-0.16, 0.057, 0.053, 0.004], [-0.22, 0.05, 0.047, 0.002], [-UPPER, 0.041, 0.04]]), m + 4, 2, 0, rows), inked);
+    const e = joint(a, 0, -UPPER, 0); put(e, new THREE.SphereGeometry(0.0395 * build, m, 10), skin); put(e, loft(thick([[0.01, 0.038, 0.038], [-0.05, 0.047, 0.043, 0.002], [-0.1, 0.045, 0.04], [-0.18, 0.034, 0.032], [-0.26, 0.026, 0.031]]), m + 4, 2, 0, rows), inked); if (star) put(e, new THREE.CylinderGeometry(0.04, 0.038, 0.05, m), trim, 0, -0.21, 0);
     const w = joint(e, 0, -0.25, 0); put(w, new THREE.SphereGeometry(0.045, 12, 10), skin, 0, -0.05, 0, 0.6, 1.1, 1); for (let i = 0; i < 4; i++) put(w, new THREE.CapsuleGeometry(0.0105, 0.055, 3, 6), skin, 0.004, -0.115, (i - 1.5) * 0.022); put(w, new THREE.CapsuleGeometry(0.012, 0.035, 3, 6), skin, 0.03, -0.05, -s * 0.035).rotation.z = 0.6;
     const l = joint(body, 0, HIP, s * 0.1);
-    put(l, loft([[0.05, 0.11, 0.08], [-0.08, 0.125, 0.105], [-0.24, 0.13, 0.115, 0.004], [-0.4, 0.128, 0.116, 0.006]], m + 4, 2.3, 0.03, rows), shorts); put(l, loft([[-0.385, 0.131, 0.119, 0.006], [-0.41, 0.131, 0.119, 0.006]], m + 4, 2.3, 0.03, 1), trim); put(l, new THREE.BoxGeometry(0.05, 0.36, 0.01), trim, 0, -0.19, s * 0.112);
-    put(l, loft([[-0.2, 0.082, 0.078], [-THIGH, 0.056, 0.054]], m, 2, 0, rows), skin);
-    const k = joint(l, 0, -THIGH, 0); put(k, new THREE.SphereGeometry(0.058, m, 10), skin, 0.006, 0, 0); put(k, loft([[0, 0.056, 0.054, 0.004], [-0.12, 0.062, 0.057, -0.014], [-0.26, 0.044, 0.042, -0.006], [-0.36, 0.036, 0.034, 0]], m, 2, 0, rows), skin); put(k, loft([[-0.2, 0.056, 0.053, -0.01], [-0.38, 0.042, 0.04, 0]], m, 2, 0, rows), white);
+    put(l, loft(thick([[0.05, 0.11, 0.08], [-0.08, 0.125, 0.105], [-0.24, 0.13, 0.115, 0.004], [-0.4, 0.128, 0.116, 0.006]]), m + 4, 2.3, 0.03, rows), shorts); put(l, loft(thick([[-0.385, 0.131, 0.119, 0.006], [-0.41, 0.131, 0.119, 0.006]]), m + 4, 2.3, 0.03, 1), trim); put(l, new THREE.BoxGeometry(0.05, 0.36, 0.01), trim, 0, -0.19, s * 0.112 * build);
+    put(l, loft(thick([[-0.2, 0.085, 0.08], [-0.33, 0.07, 0.066, 0.004], [-THIGH, 0.056, 0.054, 0.004]]), m + 4, 2, 0, rows), skin);
+    const k = joint(l, 0, -THIGH, 0); put(k, new THREE.SphereGeometry(0.058, m, 10), skin, 0.006, 0, 0); put(k, loft([[0, 0.056, 0.054, 0.004], [-0.12, 0.062, 0.057, -0.014], [-0.26, 0.044, 0.042, -0.006], [-0.36, 0.036, 0.034, 0]], m + 4, 2, 0, rows), skin); put(k, loft([[-0.24, 0.053, 0.05, -0.008], [-0.38, 0.042, 0.04, 0]], m, 2, 0, rows), white);
     const f = joint(k, 0, -SHIN, 0); put(f, loft([[0.075, 0.054, 0.05, -0.012], [0, 0.062, 0.05, 0], [-0.045, 0.075, 0.047, 0.02]], m, 2.3, 0, 2), trim); put(f, new THREE.SphereGeometry(0.06, 14, 10), trim, 0.1, -0.05, 0, 1.75, 0.8, 0.82); put(f, new THREE.BoxGeometry(0.3, 0.03, 0.1), sole, 0.055, -0.086, 0);
     shoulders.push(a); elbows.push(e); hands.push(w); hips.push(l); knees.push(k); ankles.push(f);
   }
   const touch: Figure['touch'] = [[body, 0, HIP - 0.15, 0], [chest, 0.13, 0.35, 0], [chest, -0.13, 0.35, 0], [head, 0.12, 0.1, 0], [head, -0.12, 0.14, 0], [head, 0, 0.26, 0]];
   for (const i of [0, 1]) touch.push([knees[i]!, 0.06, 0, 0], [ankles[i]!, 0.2, -0.1, 0], [ankles[i]!, -0.09, -0.1, 0], [hands[i]!, 0, -0.14, 0]);
-  return { root, body, chest, head, shoulders, elbows, hands, hips, knees, ankles, joints: [body, chest, head, ...shoulders, ...elbows, ...hands, ...hips, ...knees, ...ankles], touch, press: false, last: null };
+  const lids: THREE.Object3D[] = []; hood.traverse((o) => { if (o.name === 'lid') lids.push(o); });
+  return { lids, beat: 2.3 + (d.number % 7) * 0.31, size, root, body, chest, head, shoulders, elbows, hands, hips, knees, ankles, joints: [body, chest, head, ...shoulders, ...elbows, ...hands, ...hips, ...knees, ...ankles], touch, press: false, last: null };
 }
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), Q = new THREE.Quaternion(), P = new THREE.Quaternion();
@@ -86,7 +84,7 @@ export function reach(f: Figure, i: number, to: THREE.Vector3) {
   const s = f.shoulders[i]!, e = f.elbows[i]!;
   f.root.updateMatrixWorld(true);
   const from = s.getWorldPosition(new THREE.Vector3()); A.copy(to).sub(from);
-  const d = Math.min(UPPER + FORE - 0.004, Math.max(0.12, A.length())); A.normalize();
+  const d = Math.min(UPPER + FORE - 0.004, Math.max(0.12, A.length() / f.size)); A.normalize();
   // Elbow out to the side and down, never up past the shoulder
   B.set(-0.35, -0.8, side(i) * 0.75).applyQuaternion(f.chest.getWorldQuaternion(Q)); B.addScaledVector(A, -B.dot(A)).normalize();
   const along = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), off = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
@@ -111,12 +109,13 @@ const spot = new THREE.Vector3();
  * A positive body height is a jump and is kept.
  */
 export function settle(f: Figure, t: number, quick = 20) {
+  const blink = Math.max(0, 1 - Math.abs((t % f.beat) - 0.12) / 0.09); for (const l of f.lids) l.rotation.z = -0.2 - blink * 0.95;
   const dt = f.last ? t - f.last.t : -1, k = dt >= 0 && dt < 0.2 ? 1 - Math.exp(-dt * quick) : 1;
   const turns = f.joints.map((j, i) => (k < 1 ? f.last!.turns[i]!.slerp(j.quaternion, k) : j.quaternion.clone()));
   f.joints.forEach((j, i) => j.quaternion.copy(turns[i]!)); f.last = { t, turns };
   const air = Math.max(0, f.body.position.y); f.body.position.y = 0; f.root.updateMatrixWorld(true);
   let low = Infinity; for (const [o, x, y, z] of f.touch) if (f.press || !f.hands.includes(o)) low = Math.min(low, o.localToWorld(spot.set(x, y, z)).y);
-  f.body.position.y = air - low + f.root.position.y; f.root.updateMatrixWorld(true);
+  f.body.position.y = air + (f.root.position.y - low) / f.size; f.root.updateMatrixWorld(true);
 }
 
 /** Arm angles: forward and up, outward, then the forearm's bend and how far it crosses the chest. */

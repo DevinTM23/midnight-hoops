@@ -1,6 +1,7 @@
 import { TEAMS } from '@midnight-hoops/sim';
 import { arenaOf } from './arenas.ts';
 import { byId as $ } from './dom.ts';
+import { floorOf } from './floors.ts';
 import { lookOf } from './looks.ts';
 import { playReel, type Reel } from './reel.ts';
 import { cue, setCrowd, type Cue } from './sound.ts';
@@ -17,10 +18,10 @@ export async function playEntrance(us: Club, them: Club, done: () => void) {
   const patience = setTimeout(finish, 6000); addEventListener('resize', fit); addEventListener('keydown', key, true); skip.addEventListener('click', finish); skip.focus({ preventScroll: true });
   try {
     const m = await import('./entrance3d.ts'); if (over) return; clearTimeout(patience);
-    const dress = (p: Club['five'][number]) => { const l = lookOf(p.name); return { ...us.home, skin: l.skin, hair: l.hair, style: l.style, beard: l.beard, number: Number(p.no), last: p.last }; };
+    const dress = (p: Club['five'][number]) => { const l = lookOf(p.name); return { ...us.home, ...l, inches: p.inches, number: Number(p.no), last: p.last }; };
     const cuts = [0, m.ROOM, m.HALL, m.COURT, m.ENTRANCE_SECONDS], words = [[place.name, place.city], ['', `${us.name}: the dressing room`], ['', ''], [us.name, `against the ${TEAMS[them.id]!.name}`]] as const, crowd = [0.12, 0.05, 0.35, 0.95];
     const heard: (readonly [number, Cue])[] = [[0.2, 'shine'], [m.ROOM + 5.2, 'tap'], [m.ROOM + 5.65, 'tap'], [m.ROOM + 6.1, 'cheer'], [m.COURT, 'cheer'], [m.COURT + 0.1, 'horn'], [m.COURT + 2, 'cheer']];
-    reel = m.entrance(picture, { arena: place, lights: TEAMS[host]!.color, team: us.name, five: us.five.map(dress) }); reel.resize();
+    reel = m.entrance(picture, { arena: place, floor: floorOf(host), lights: TEAMS[host]!.color, team: us.name, five: us.five.map(dress) }); reel.resize();
     playReel(reel, m.ENTRANCE_SECONDS, (t) => {
       const now = t >= m.COURT ? 3 : t >= m.HALL ? 2 : t >= m.ROOM ? 1 : 0; if (now !== part) { part = now; title.textContent = words[now]![0]; line.textContent = words[now]![1]; setCrowd(crowd[now]!); }
       while (heard.length && t >= heard[0]![0]) cue(heard.shift()![1]);

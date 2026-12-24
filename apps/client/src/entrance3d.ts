@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Arena } from './arenas.ts';
+import type { Floor } from './floors.ts';
 import { arena, BALL, ballMesh, Bits, engine, follow } from './arena3d.ts';
 import { board, city } from './city3d.ts';
 import { arm, figure, legs, mix, reach, relax, run, scrap, settle, side, smooth, type Dress, type Figure } from './body3d.ts';
@@ -7,7 +8,7 @@ import type { Reel } from './reel.ts';
 
 /** Before a game: down from the sky to the arena, the five in their dressing room, the tunnel, and out onto the court. */
 export interface Guest extends Dress { last: string }
-export interface Visit { arena: Arena; /** The colour the building is lit in. */ lights: string; five: readonly Guest[]; team: string }
+export interface Visit { arena: Arena; floor: Floor; /** The colour the building is lit in. */ lights: string; five: readonly Guest[]; team: string }
 /** When each part begins, in seconds. */
 export const ROOM = 6.2, HALL = 13, COURT = 16.2, ENTRANCE_SECONDS = 21;
 const HUDDLE = 4.3, HANDS = 5.2, BREAK = 6.1;
@@ -60,7 +61,7 @@ function hallway(v: Visit) {
   const door = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3), new THREE.MeshBasicMaterial({ color: '#fff6e0', fog: false })); door.rotation.y = -Math.PI / 2; door.position.set(9.5, 1.5, 0); scene.add(door); return scene;
 }
 export function entrance(canvas: HTMLCanvasElement, v: Visit): Reel {
-  const { gl, camera, resize: fit } = engine(canvas, true), town = city(v.arena, v.lights), room = dressingRoom(v), hall = hallway(v), world = arena(), bits = new Bits(1300), colors = [v.five[0]!.shirt, v.five[0]!.shade, '#ffffff', '#ffd23f'];
+  const { gl, camera, resize: fit } = engine(canvas, true), town = city(v.arena, v.lights), room = dressingRoom(v), hall = hallway(v), world = arena(v.floor), bits = new Bits(1300), colors = [v.five[0]!.shirt, v.five[0]!.shade, '#ffffff', '#ffd23f'];
   const team = v.five.map((d, i) => figure(d, i === 0)), ball = ballMesh(); world.scene.add(bits.mesh);
   { // Headphones for the one with the music on
     const h = team[2]!.head, m = std('#f4f4f8', 0.4), band = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.012, 8, 24, Math.PI), m); band.position.set(0, 0.13, 0); band.rotation.y = Math.PI / 2; band.name = 'phones'; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 16), m); c.rotation.x = Math.PI / 2; c.position.set(0, 0.1, s * 0.115); c.name = 'phones'; h.add(c); } h.add(band); }

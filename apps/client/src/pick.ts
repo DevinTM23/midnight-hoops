@@ -1,5 +1,7 @@
 import { DIFFICULTY, lineupOr, overall, SLOT_CODES, squad, strength, TEAMS, USUAL, type Difficulty, type Lineup, type Person } from '@midnight-hoops/sim';
 import { h } from './dom.ts';
+import { photo } from './photo.ts';
+import { DEMO_KITS } from './sprites.ts';
 
 /** What was chosen last time. Kept on this device. */
 export interface Choice { team: number; /** Null is a surprise. */ rival: number | null; level: Difficulty; lineups: Record<number, Lineup> }
@@ -31,7 +33,7 @@ export function lineupEditor(people: readonly Person[], from: Lineup, changed: (
     }
     draw(); list.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus({ preventScroll: true });
   };
-  const row = (p: Person, i: number, slot: string) => h('button', { type: 'button', class: 'person', 'data-i': i, 'aria-pressed': String(held === i), onclick: () => tap(i) }, h('span', { class: 'slot' }, slot), h('span', { class: 'who' }, p.name, h('small', {}, `#${p.no}  ${height(p.inches)}`)), ...(['shooting', 'inside', 'passing', 'defense', 'speed'] as const).map((k) => h('span', { class: 'stat' }, h('small', {}, k.slice(0, 3).toUpperCase()), Math.min(99, Math.round(p.skill[k] * 10)))), h('b', { title: 'Overall' }, overall(p)));
+  const row = (p: Person, i: number, slot: string) => h('button', { type: 'button', class: 'person', 'data-i': i, 'aria-pressed': String(held === i), onclick: () => tap(i) }, h('span', { class: 'slot' }, slot), h('span', { class: 'who' }, photo(p, DEMO_KITS.home), h('span', {}, p.name, h('small', {}, `#${p.no}  ${height(p.inches)}`))), ...(['shooting', 'inside', 'passing', 'defense', 'speed'] as const).map((k) => h('span', { class: 'stat' }, h('small', {}, k.slice(0, 3).toUpperCase()), Math.min(99, Math.round(p.skill[k] * 10)))), h('b', { title: 'Overall' }, overall(p)));
   const draw = () => {
     list.replaceChildren(h('h2', {}, 'Starting five'), ...line.map((i, s) => row(people[i]!, i, SLOT_CODES[s]!)), h('h2', {}, 'Bench'), ...people.flatMap((p, i) => (line.includes(i) ? [] : [row(p, i, p.pos)])));
     note.textContent = held === null ? 'To make a change, tap a player, then who they swap with.' : `Now tap who ${people[held]!.name} swaps with.`;

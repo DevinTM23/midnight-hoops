@@ -17,9 +17,11 @@ Browser basketball game in TypeScript with Vite. Adapted from `~/games/midnight-
 - `tools/`: `node tools/fetch-rosters.mjs out.json` reads English Wikipedia politely (generic client name, nothing about the owner; it waits when told to), then `node tools/build-rosters.mjs out.json` writes `rosters.ts`.
 
 ## Decisions
-- Real NBA teams and players at the owner's request: names and colors as text only, no logos or photos. Keep the repo private while it uses them. Never reorder `TEAMS`: ids are saved.
+- Real NBA teams and players at the owner's request: names and colors as text only, no logos. Player photos are openly licensed ones from Wikimedia Commons, cropped only (`photos.json`, `public/players`), and every one must keep its credit on the Photo credits page. Keep the repo private while it uses them. Never reorder `TEAMS`: ids are saved.
 - Ratings are our own estimates from published averages, never copied from another game. Fix a wrong one in `NUDGE` in `build-rosters.mjs`, not in `rosters.ts`.
-- Every player's skin, hair and beard are set by hand in `looks.ts`, and must match the real person; never pick them from the name. Add newcomers there (a test checks).
+- Every player's skin, hair, beard, headband, tattoos, face shape and weight are set by hand from real photos in `looks.ts` (the codes are explained there), and must match the real person; never pick them from the name. Add newcomers there (a test checks). `head3d.ts` sculpts the 3D face from them; the owner cares most about the faces.
+- Every team plays on its own floor (`floors.ts`: colors and words, no logos). `paint` draws it for both the pixel court and the 3D arena. The comment there says which were checked against photos.
+- Before a game: the city from the sky, the dressing room, the tunnel, the court (`entrance.ts`, `entrance3d.ts`). `arenas.ts` has the 30 arenas; each city must look like itself (`around` there, built by `around3d.ts` and `city3d.ts`). Any key skips it, and settings can turn it off.
 - Rebounds are easier for the player only (`leapReach`, `leapOwn`): jumping as the ball comes down must work.
 - My team (`club.ts` rules, `clubpage.ts` pages, saved under `midnight-hoops.club.v1`): coins are earned by playing (little for skipped games) and never sold; pack odds are shown and tested; spares must never pay for the pack. Cards are saved by player name.
 - Awards (`awards.ts`): player of the game, season MVP after game 15, championship MVP. Other teams' games get made-up lines (`madeUpLines`) that add up to the score. Seasons saved before awards must still load (`fillIn`).

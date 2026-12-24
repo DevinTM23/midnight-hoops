@@ -13,8 +13,11 @@ import { playReel, type Reel } from './reel.ts';
 import { cue, listenForStart, setCrowd, setVolume } from './sound.ts';
 import { playEntrance } from './entrance.ts';
 import { playOpening } from './splash.ts';
+import { credits } from './photo.ts';
 import { Picker, type Choice } from './pick.ts';
+import { floorOf } from './floors.ts';
 import { lookOf } from './looks.ts';
+import type { Look } from './sprites.ts';
 import { club, kitOf, myClub, sides, type Club } from './teams.ts';
 
 const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
@@ -122,7 +125,8 @@ function pay(level: Difficulty, won: boolean, played: boolean, s?: Season, was?:
   clubs.earn(n); return n;
 }
 function dress(us: Club, them: Club) {
-  teams = [us, them]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => lookOf(p.name)), teams[1].five.map((p) => lookOf(p.name))];
+  view.lay(floorOf(us.id < 0 ? them.id : us.id));
+  teams = [us, them]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [0, 1].map((i) => teams[i]!.five.map((p) => ({ ...lookOf(p.name), inches: p.inches }))) as [Look[], Look[]];
 }
 /** Whether the walk-out is on screen. Nothing moves in the game until it is over. */
 let arriving = false;
@@ -197,19 +201,19 @@ $('club').addEventListener('click', () => { show('pick'); clubs.open(); });
 $('season').addEventListener('click', () => { show('pick'); seasons.open(); });
 /** The trophy ceremony. Without 3D, the words alone. */
 async function lift(s: Season) {
-  const dressOf = (l: ReturnType<typeof lookOf>) => ({ skin: l.skin, hair: l.hair, style: l.style, beard: l.beard });
   document.body.append($<HTMLTemplateElement>('lift-parts').content.cloneNode(true));
   const box = $('lift'), picture = box.querySelector('canvas')!, words = $('lift-words'), t = TEAMS[s.team]!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let reel: Reel | null = null, over = false;
   words.querySelector('p')!.textContent = `${t.name}, season ${s.year}`; const fit = () => reel?.resize(); addEventListener('resize', fit);
   $('lift-done').addEventListener('click', () => { over = true; removeEventListener('resize', fit); reel?.dispose(); box.remove(); setCrowd(0); seasons.honor('finals'); }); $('lift-done').focus({ preventScroll: true }); setCrowd(0.8);
   try {
     const m = await import('./trophy3d.ts'); if (over) return; const kit = kitOf(s.team, true), stars = [...fielded(s.team, s.lineup)].sort((a, b) => overall(b) - overall(a)); let sung = false;
-    reel = m.ceremony(picture, stars.map((p) => ({ ...kit, ...dressOf(lookOf(p.name)), number: Number(p.no) }))); reel.resize();
+    reel = m.ceremony(picture, stars.map((p) => ({ ...kit, ...lookOf(p.name), inches: p.inches, number: Number(p.no) })), floorOf(s.team)); reel.resize();
     playReel(reel, Infinity, (now) => { if (!sung && (still || now >= m.LIFT)) { sung = true; words.hidden = false; cue('horn'); cue('cheer', 0.1); cue('shine', 0.3); } }, () => over, () => {}, still ? 6 : undefined);
   } catch { words.hidden = false; }
 }
 const help = $<HTMLDialogElement>('help');
 $('how').addEventListener('click', () => help.showModal()); $('help-done').addEventListener('click', () => help.close());
+const thanks = $<HTMLDialogElement>('credits'); $('open-credits').addEventListener('click', () => { if (!$('credit-list').firstChild) $('credit-list').append(credits()); thanks.showModal(); }); $('credits-done').addEventListener('click', () => thanks.close());
 $('menu-settings').addEventListener('click', () => dialog.showModal()); $('watch').addEventListener('click', watch);
 
 addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('#menu, #banner, dialog') && e.target.closest('button')) cue('tap'); });

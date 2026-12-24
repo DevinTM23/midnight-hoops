@@ -1,5 +1,7 @@
 import { type Award, GAMES, leaders, LEADERS, race, LENGTHS, newSeason, nextRival, nextSeason, ownSeries, parseSeason, playOut, ROUNDS, seriesWinner, skipDay, squad, standings, strength, TEAMS, type Difficulty, type Length, type Season, type Series, winnerOf } from '@midnight-hoops/sim';
 import { h } from './dom.ts';
+import { photo } from './photo.ts';
+import { kitOf } from './teams.ts';
 import { perGame, portrait, statRow, teamOf } from './portrait.ts';
 import { cue } from './sound.ts';
 import { levels, lineupEditor, options, swatch, teamGrid } from './pick.ts';
@@ -73,7 +75,7 @@ export class SeasonPage {
   private awards(s: Season): Node {
     const mine = (a: Award) => (a.team === s.team ? 'mine' : null), name = (a: Award) => `${winnerOf(a).name}, ${TEAMS[a.team]!.short}`, card = (title: string, a: Award) => h('div', { class: 'honor' }, portrait(a.team, a.i, true), h('div', {}, h('h2', {}, title), h('b', {}, winnerOf(a).name), h('span', {}, ` ${teamOf(a.team)}`), statRow(a.line, a.games))), top = race(s).slice(0, 5);
     if (!top.length) return h('p', {}, 'The MVP race starts after your first game.');
-    return h('div', {}, ...(s.finalsMvp ? [card('Championship MVP', s.finalsMvp)] : []), ...(s.mvp ? [card('Season MVP', s.mvp)] : [h('h2', {}, 'MVP race'), h('ol', { class: 'race' }, ...top.map((a) => h('li', { class: mine(a) }, portrait(a.team, a.i), h('b', {}, name(a)), h('span', {}, `${perGame(a, 'points')} points, ${perGame(a, 'rebounds')} rebounds, ${perGame(a, 'assists')} assists`))))]),
+    return h('div', {}, ...(s.finalsMvp ? [card('Championship MVP', s.finalsMvp)] : []), ...(s.mvp ? [card('Season MVP', s.mvp)] : [h('h2', {}, 'MVP race'), h('ol', { class: 'race' }, ...top.map((a) => h('li', { class: mine(a) }, photo(winnerOf(a), kitOf(a.team, true)), h('b', {}, name(a)), h('span', {}, `${perGame(a, 'points')} points, ${perGame(a, 'rebounds')} rebounds, ${perGame(a, 'assists')} assists`))))]),
       h('h2', {}, 'League leaders, per game'), h('div', { class: 'leaders' }, ...LEADERS.map(([title, key]) => h('div', {}, h('h3', {}, title), h('ol', {}, ...leaders(s.league, key).map((a) => h('li', { class: mine(a) }, h('span', {}, name(a)), h('b', {}, perGame(a, key)))))))),
       h('p', {}, `Regular season only. The MVP is named after game ${GAMES}; winning games helps.`),
       ...(s.history.length ? [h('h2', {}, 'Past seasons'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...['Season', 'Champions', 'MVP', 'Championship MVP'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, ...[...s.history].reverse().map((x) => h('tr', { class: x.champion === s.team ? 'mine' : null }, h('th', { scope: 'row' }, x.year), h('td', {}, nick(x.champion)), h('td', {}, name(x.mvp)), h('td', {}, name(x.finalsMvp)))))))] : []));
