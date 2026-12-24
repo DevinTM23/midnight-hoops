@@ -42,9 +42,6 @@ function drawCourt(): HTMLCanvasElement {
   g.restore();
   return c;
 }
-/** Shirt numbers for stand-in players, by position. */
-const JERSEYS = [[1, 3, 7, 21, 34], [2, 5, 11, 24, 50]] as const;
-
 export class Renderer {
   /** Everything is drawn small on `sheet`, then enlarged by a whole number onto the screen. */
   private sheet = document.createElement('canvas'); private g = this.sheet.getContext('2d')!; private screen: CanvasRenderingContext2D; private zoom = 1;
@@ -67,6 +64,10 @@ export class Renderer {
     this.canvas.width = w; this.canvas.height = h; this.canvas.style.width = `${w / dpr}px`; this.canvas.style.height = `${h / dpr}px`;
     this.screen.imageSmoothingEnabled = false; this.g.imageSmoothingEnabled = false; this.fresh = true;
   }
+  /** Shirt numbers and looks, yours first, in position order. */
+  numbers: [readonly string[], readonly string[]] = [['1', '3', '7', '21', '34'], ['2', '5', '11', '24', '50']]; people: [readonly number[], readonly number[]] = [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]];
+  /** Where somebody's feet are on the screen. */
+  spot(p: { x: number; y: number }, mirror: boolean) { return { x: (this.ox + (mirror ? COURT.length - p.x : p.x) * PX) * this.scale, y: (this.oy + p.y * PY + 5) * this.scale }; }
   snap() { this.fresh = true; }
   /** The ball handler's centre on screen if the point is inside their circle, with room for a thumb. */
   grab(s: PlayState, x: number, y: number): { x: number; y: number } | undefined {
@@ -128,7 +129,7 @@ export class Renderer {
       else pose = speed < 0.7 ? 'stand' : step ? 'runA' : 'runB';
       if (has && (s.meter || s.finish)) flip = false;
       if (mirror) flip = !flip;
-      const img = sprite(p.team === 0 ? attack : defense, p.id % 5 + (mirror === (p.team === 0) ? 5 : 0), pose, flip, String(JERSEYS[(p.team === 0) === mirror ? 1 : 0]![p.slot])), x = Math.round(X(p.x) * D - img.width / 2), y = Math.round((Y(p.y) - high) * D) - img.height + 4;
+      const whose = (p.team === 0) === mirror ? 1 : 0, img = sprite(p.team === 0 ? attack : defense, this.people[whose]![p.slot]!, pose, flip, this.numbers[whose]![p.slot]!), x = Math.round(X(p.x) * D - img.width / 2), y = Math.round((Y(p.y) - high) * D) - img.height + 4;
       // Drives leave a trail.
       if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power')) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * (mirror ? -1.3 : 1.3)), Math.round(y - p.vy * i)); g.globalAlpha = 1; }
       g.drawImage(img, x, y);

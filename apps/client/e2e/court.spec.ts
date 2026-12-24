@@ -7,7 +7,8 @@ const skipIntro = async (page: Page) => { await page.getByRole('button', { name:
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto('/?seed=7'); await skipIntro(page); });
 test.afterEach(() => { expect(errors).toEqual([]); });
-const begin = (page: Page) => page.getByRole('button', { name: 'Play a game' }).click();
+/** From the menu into a game, as the Lakers the first time. */
+const begin = async (page: Page) => { await page.getByRole('button', { name: 'Play a game' }).click(); const lakers = page.getByRole('button', { name: /Los Angeles Lakers/ }); if (await lakers.isVisible()) await lakers.click(); await page.getByRole('button', { name: 'Tip off' }).click(); };
 
 test('hold and let go takes a jump shot', async ({ page }) => {
   await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.players[g.play.ball.owner].x > 17.5")).toBe(true);
@@ -52,4 +53,13 @@ test('a paused game can be left for the menu, and the next one starts fresh', as
 test('the intro can be watched again, and any key skips it', async ({ page }) => {
   await page.getByRole('button', { name: 'Watch the intro' }).click(); await expect(page.locator('#splash3d')).toBeVisible({ timeout: 8000 }); await page.waitForTimeout(500);
   await page.keyboard.press('Enter'); await expect(page.locator('#opening')).toHaveCount(0); await expect(page.locator('#menu')).toBeVisible();
+});
+test('a team, a changed lineup, an opponent and a level are played and remembered', async ({ page }) => {
+  await page.getByRole('button', { name: 'Play a game' }).click(); await expect(page.locator('#pick .team')).toHaveCount(30); await page.getByRole('button', { name: /Denver Nuggets/ }).click();
+  const people = page.locator('#pick .person'); await expect(people).toHaveCount(10); const starter = await people.nth(0).locator('.who').innerText(), sub = await people.nth(5).locator('.who').innerText();
+  await people.nth(0).click(); await people.nth(5).click(); await expect(people.nth(0).locator('.who')).toHaveText(sub.replace(/\n/g, '')); expect(starter).not.toBe(sub);
+  await page.getByLabel('Opponent').selectOption({ label: await page.locator('#rival option', { hasText: 'Boston Celtics' }).innerText() }); await page.getByRole('button', { name: 'Hard' }).click();
+  expect(await page.evaluate(() => { const p = document.getElementById('pick')!; return p.scrollWidth <= p.clientWidth; })).toBe(true);
+  await page.getByRole('button', { name: 'Tip off' }).click(); await expect(page.locator('#home-side .code')).toHaveText('DEN'); await expect(page.locator('#away .code')).toHaveText('BOS');
+  await page.reload(); await skipIntro(page); await page.getByRole('button', { name: 'Play a game' }).click(); await expect(page.getByRole('heading', { name: 'Denver Nuggets' })).toBeVisible(); await expect(page.locator('#pick .person').nth(0).locator('.who')).toHaveText(sub.replace(/\n/g, '')); await expect(page.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
 });

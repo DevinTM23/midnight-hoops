@@ -1,7 +1,9 @@
-import { flat, type Skill } from '@midnight-hoops/sim';
-import { DEMO_KITS, type Kit } from './sprites.ts';
+import { fielded, sideOf, TEAMS, type Lineup, type Person, type Side } from '@midnight-hoops/sim';
+import type { Kit } from './sprites.ts';
 
-/** Stand-in teams until the real ones arrive. */
-export interface Team { name: string; short: string; kit: Kit; players: readonly Skill[]; names: readonly string[] }
-const five: readonly Skill[] = [{ ...flat(6), passing: 8, speed: 8, inside: 4 }, { ...flat(6), shooting: 8, speed: 7, inside: 5 }, { ...flat(6), speed: 7 }, { ...flat(6), inside: 7, defense: 7, speed: 5 }, { ...flat(5), inside: 9, defense: 8, shooting: 3, speed: 4 }], names = ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Center'];
-export const TEAMS: readonly [Team, Team] = [{ name: 'Midnight', short: 'MID', kit: DEMO_KITS.home, players: five, names }, { name: 'Visitors', short: 'VIS', kit: DEMO_KITS.away, players: five, names }];
+/** One side of a game as it is shown: colors, names and numbers for the five on the court. */
+export interface Club { id: number; name: string; short: string; color: string; kit: Kit; five: readonly Person[]; names: readonly string[] }
+export const kitOf = (id: number, home: boolean): Kit => { const t = TEAMS[id]!; return home ? { shirt: t.color, shade: t.accent, shorts: t.dark } : { shirt: '#f4f1e6', shade: t.id === 13 ? t.accent : t.color, shorts: '#d8d3c0' }; };
+/** You wear your colors; the computer's team is in white. */
+export function club(id: number, lineup: Lineup, home: boolean): Club { const t = TEAMS[id]!, five = fielded(id, lineup); return { id, name: t.name, short: t.short, color: t.color, kit: kitOf(id, home), five, names: five.map((p) => p.name) }; }
+export const sides = (a: Club, b: Club, more: number): [Side, Side] => [sideOf(a.five), sideOf(b.five, more)];

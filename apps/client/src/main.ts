@@ -1,5 +1,5 @@
 import './style.css';
-import { BONUS, clockText, matchWinner, periodName, type Kind, type Outcome } from '@midnight-hoops/sim';
+import { BONUS, clockText, DIFFICULTY, handler, lineupOr, matchWinner, periodName, TEAMS, USUAL, type Kind, type Outcome } from '@midnight-hoops/sim';
 import { byId as $ } from './dom.ts';
 import { Game } from './game.ts';
 import { Gestures } from './input.ts';
@@ -8,12 +8,14 @@ import { Renderer } from './render.ts';
 import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
 import { playOpening } from './splash.ts';
-import { TEAMS } from './teams.ts';
+import { Picker, type Choice } from './pick.ts';
+import { club, sides, type Club } from './teams.ts';
 
 const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
 const seedParam = Number(new URLSearchParams(location.search).get('seed')), random = () => crypto.getRandomValues(new Uint32Array(1))[0]!, seed = Number.isSafeInteger(seedParam) && seedParam > 0 ? seedParam : random();
 const settings = loadSettings(), options = () => ({ assist: settings.magnet, aimSpeed: settings.aimSpeed, quick: true });
-const game = new Game(seed, options(), [TEAMS[0], TEAMS[1]], settings.quarter * 60), view = new Renderer(canvas), gestures = new Gestures();
+let teams: [Club, Club] = [club(0, USUAL, true), club(1, USUAL, false)], choice: Choice | null = null;
+const game = new Game(seed, options(), sides(...teams, 0), settings.quarter * 60), view = new Renderer(canvas), gestures = new Gestures();
 const apply = () => { gestures.aimSensitivity = settings.aim; view.showCircles = settings.circles; game.setOptions(options()); };
 apply(); bindSettings(dialog, settings, apply);
 
@@ -29,7 +31,7 @@ function outcome(): string {
   if (o.type !== 'made') { const kept = o.type === 'out' && o.by >= 5, said = kept ? (side ? 'Out off you. Their ball' : 'Out off them. Your ball') : RESULT[o.type][side]; return r.free && !play.free ? `${said} ${r.free} free throws` : said; }
   if (play.free) return side ? 'They made it' : 'Good!';
   const what = play.shot!.kind === 'dunk' ? 'Dunk' : play.shot!.kind === 'layup' ? 'Layup' : o.points === 3 ? 'Three' : 'Jumper';
-  return `${side ? `${what} by ${TEAMS[1].short}` : `${what}! +${o.points}`}${r.free && match.free ? ', and a foul!' : ''}`;
+  return `${side ? `${what} by ${teams[1].five[o.by]!.last}` : `${what}! ${teams[0].five[o.by]!.last} +${o.points}`}${r.free && match.free ? ', and a foul!' : ''}`;
 }
 const lesson: readonly (readonly [string, string])[] = touch
   ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
@@ -38,6 +40,11 @@ const fillKeys = (list: HTMLElement, on: boolean) => list.replaceChildren(...(on
 const showLesson = (on: boolean) => fillKeys($('controls'), on);
 fillKeys($('help-keys'), true);
 
+/** The name of whoever you control, under their feet. */
+function tag() {
+  const { play, side, mode } = game, p = mode !== 'live' ? null : side ? (play.guard ? play.players[play.guard.me]! : null) : handler(play), el = $('tag'); el.hidden = !p; if (!p) return;
+  text(el, teams[0].five[p.slot]!.last); const at = view.spot(p, side === 1); el.style.transform = `translate(-50%, 0) translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+}
 let shown = '';
 function hud(now: number) {
   const { mode, play, side, match: m, report } = game, live = mode === 'live', held = play.ball.state === 'held' && !play.finish, defending = side === 1;
@@ -45,9 +52,9 @@ function hud(now: number) {
   const counting = live || mode === 'ready' || (mode === 'paused' && !play.outcome), done = !counting && report?.ended != null;
   text($('period'), m.over ? '' : periodName(done ? report!.ended! : m.period)); text($('clock'), m.over ? 'Final' : done ? '0.0' : clockText(m, counting ? play : undefined));
   text($('shot-clock'), play.free || m.over || mode === 'break' ? '' : String(Math.ceil(play.shotClock))); $('shot-clock').classList.toggle('low', play.shotClock <= 5);
-  TEAMS.forEach((t, i) => {
+  teams.forEach((t, i) => {
     const el = $(i ? 'away' : 'home-side'), n = i as 0 | 1, fouls = el.querySelector('.fouls')!;
-    text(el.querySelector('.code')!, t.short); el.title = t.name; el.querySelector<HTMLElement>('.swatch')!.style.background = t.kit.shirt; text(el.querySelector('.score')!, String(m.score[n]));
+    text(el.querySelector('.code')!, t.short); el.title = t.name; el.querySelector<HTMLElement>('.swatch')!.style.background = t.color; text(el.querySelector('.score')!, String(m.score[n]));
     text(fouls, m.fouls[n] >= BONUS ? 'Bonus' : `Fouls ${m.fouls[n]}`); fouls.classList.toggle('bonus', m.fouls[n] >= BONUS); (fouls as HTMLElement).title = 'After 4 fouls in a quarter, every foul means free throws'; el.classList.toggle('ball', !m.over && side === n);
   });
   if (play.event && play.event !== heard) { heard = play.event; const said = play.free ? '' : SAY[play.event.kind]?.[side]; if (said) hint(said, now); }
@@ -64,7 +71,7 @@ function hud(now: number) {
   if (key === shown) return;
   shown = key;
   const sheet = mode === 'break' || mode === 'over';
-  banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, TEAMS)] : [])); showLesson(mode === 'ready' || mode === 'paused');
+  banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, teams)] : [])); showLesson(mode === 'ready' || mode === 'paused');
   const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
   const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
   $('quit').hidden = mode === 'break';
@@ -72,8 +79,13 @@ function hud(now: number) {
   if (!banner.hidden) { banner.scrollTop = 0; next.focus({ preventScroll: true }); }
 }
 
+/** Picks how somebody is drawn, the same every time. These are not portraits. */
+const look = (name: string) => { let n = 7; for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return n % 20; };
 /** Starts a new game with the ball already in play. */
-function fresh(from: number) { gestures.cancel(); gestures.poll(0); stand(); game.begin(from, [TEAMS[0], TEAMS[1]], settings.quarter * 60); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
+function fresh(from: number) {
+  const c = choice!, others = TEAMS.filter((t) => t.id !== c.team), rival = c.rival ?? others[from % others.length]!.id;
+  teams = [club(c.team, lineupOr(c.lineups[c.team]), true), club(rival, USUAL, false)]; view.numbers = [teams[0].five.map((p) => p.no), teams[1].five.map((p) => p.no)]; view.people = [teams[0].five.map((p) => look(p.name)), teams[1].five.map((p) => look(p.name))];
+  gestures.cancel(); gestures.poll(0); stand(); game.begin(from, sides(...teams, DIFFICULTY[c.level]), settings.quarter * 60); game.setOptions(options()); game.advance(); shown = ''; heard = null; side = game.side; view.snap(); }
 const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') fresh(random()); else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
 const skipIt = () => { skip.blur(); game.skip(); };
@@ -112,17 +124,18 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { hol
 addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 
 /** The intro comes first, then the main menu, and a game only when it is asked for. */
-type Screen = 'opening' | 'menu' | 'game';
+type Screen = 'opening' | 'menu' | 'pick' | 'game';
 let screen: Screen = 'opening';
 const scene = new MenuScene($<HTMLCanvasElement>('menu-scene'));
-function show(to: Screen) { screen = to; document.body.dataset.screen = to; $('menu').hidden = to !== 'menu'; then = performance.now(); if (to === 'menu') $('play').focus({ preventScroll: true }); }
+function show(to: Screen) { screen = to; document.body.dataset.screen = to; $('menu').hidden = to !== 'menu' && to !== 'pick'; $('menu-box').hidden = to !== 'menu'; $('pick').hidden = to !== 'pick'; then = performance.now(); if (to === 'menu') $('play').focus({ preventScroll: true }); }
 function watch() {
   show('opening'); document.body.append($<HTMLTemplateElement>('opening-parts').content.cloneNode(true));
   playOpening($<HTMLCanvasElement>('splash'), $<HTMLCanvasElement>('splash3d'), $('skip-intro'), () => { $('opening').remove(); show('menu'); });
 }
 /** A seed in the address gives the same first game every time. */
 let first = true;
-$('play').addEventListener('click', () => { $('play').blur(); show('game'); fresh(first ? seed : random()); first = false; });
+const picker = new Picker($('pick'), (c) => { choice = c; show('game'); fresh(first ? seed : random()); first = false; }, () => show('menu'));
+$('play').addEventListener('click', () => { show('pick'); picker.open(); });
 $('quit').addEventListener('click', () => { letGo(); stand(); gestures.cancel(); show('menu'); });
 const help = $<HTMLDialogElement>('help');
 $('how').addEventListener('click', () => help.showModal()); $('help-done').addEventListener('click', () => help.close());
@@ -131,12 +144,12 @@ $('menu-settings').addEventListener('click', () => dialog.showModal()); $('watch
 let then = performance.now(), side = game.side;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (screen !== 'game') { if (screen === 'menu') scene.draw(now); return; }
+  if (screen !== 'game') { if (screen === 'menu' || screen === 'pick') scene.draw(now); return; }
   game.frame((now - then) / 1000, gestures.poll(now)); then = now;
   // The ball changing ends: look at the other half straight away.
   if (side !== game.side) { side = game.side; view.snap(); }
   view.pull = game.mode === 'live' ? gestures.pull() : null;
-  const [us, them] = [TEAMS[0].kit, TEAMS[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); hud(now);
+  const [us, them] = [teams[0].kit, teams[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); tag(); hud(now);
 }
 watch();
 requestAnimationFrame(frame);
