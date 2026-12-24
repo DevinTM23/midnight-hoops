@@ -1,47 +1,76 @@
 import './style.css';
-import type { Kind, Outcome } from '@midnight-hoops/sim';
+import { BONUS, clockText, matchWinner, periodName, type Kind, type Outcome } from '@midnight-hoops/sim';
 import { byId as $ } from './dom.ts';
+import { Game } from './game.ts';
 import { Gestures } from './input.ts';
-import { Practice } from './practice.ts';
 import { Renderer } from './render.ts';
+import { scoresheet } from './scoresheet.ts';
 import { bindSettings, loadSettings } from './settings.ts';
-import { DEMO_KITS } from './sprites.ts';
+import { TEAMS } from './teams.ts';
 
-const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), dialog = $<HTMLDialogElement>('settings');
-const seedParam = Number(new URLSearchParams(location.search).get('seed')), seed = Number.isSafeInteger(seedParam) && seedParam > 0 ? seedParam : crypto.getRandomValues(new Uint32Array(1))[0]!;
-const settings = loadSettings(), options = () => ({ assist: settings.magnet, aimSpeed: settings.aimSpeed });
-const game = new Practice(seed, options()), view = new Renderer(canvas), gestures = new Gestures();
+const canvas = $<HTMLCanvasElement>('court'), banner = $('banner'), next = $<HTMLButtonElement>('next'), shoot = $<HTMLButtonElement>('shoot'), pass = $<HTMLButtonElement>('pass'), power = $<HTMLButtonElement>('power'), skip = $<HTMLButtonElement>('skip'), dialog = $<HTMLDialogElement>('settings');
+const seedParam = Number(new URLSearchParams(location.search).get('seed')), random = () => crypto.getRandomValues(new Uint32Array(1))[0]!, seed = Number.isSafeInteger(seedParam) && seedParam > 0 ? seedParam : random();
+const settings = loadSettings(), options = () => ({ assist: settings.magnet, aimSpeed: settings.aimSpeed, quick: true });
+const game = new Game(seed, options(), [TEAMS[0], TEAMS[1]], settings.quarter * 60), view = new Renderer(canvas), gestures = new Gestures();
 const apply = () => { gestures.aimSensitivity = settings.aim; view.showCircles = settings.circles; game.setOptions(options()); };
 apply(); bindSettings(dialog, settings, apply);
 
 const touch = matchMedia('(pointer: coarse)').matches;
 const text = (el: Node, s: string) => { if (el.textContent !== s) el.textContent = s; };
-const SAY: Partial<Record<Kind, string>> = { perfect: 'Perfect release!', early: 'Too early', late: 'Too late', crossed: 'Ankles!', power: 'Bully ball!', stopped: 'Stopped!', block: 'Blocked!', rebound: 'Your rebound!', dunk: 'SLAM!' };
-const RESULT: Record<Outcome['type'], string> = { made: '', rebound: 'They got the rebound', stolen: 'Stolen!', intercepted: 'Pass picked off', charge: 'Charge! They were set', out: 'Out of bounds', clock: 'Shot clock ran out' };
+/** What to call out during your possession, then during theirs. */
+const SAY: Partial<Record<Kind, readonly [string, string]>> = { perfect: ['Perfect release!', ''], early: ['Too early', ''], late: ['Too late', ''], crossed: ['Ankles!', 'They crossed you up!'], power: ['Bully ball!', ''], stopped: ['Stopped!', 'You held your ground!'], block: ['Blocked!', 'BLOCKED!'], rebound: ['Your rebound!', 'They got it back'], dunk: ['SLAM!', ''], reach: ['', 'Missed the steal'] };
+const RESULT: Record<Exclude<Outcome['type'], 'made'>, readonly [string, string]> = { rebound: ['They got the rebound', 'Your rebound!'], stolen: ['Stolen!', 'You stole it!'], intercepted: ['Pass picked off', 'Picked off! Your ball'], charge: ['Charge! They were set', 'Charge! Your ball'], out: ['Out of bounds', 'Out! Your ball'], clock: ['Shot clock ran out', 'Shot clock! Your ball'], fouled: ['Fouled on the shot!', 'You fouled the shooter'], foul: ['They fouled you', 'Your foul'], missed: ['Missed it', 'They missed it'], horn: ['Horn!', 'Horn!'] };
 let heard: unknown = null, until = 0;
 function hint(words: string, now: number) { text($('hint'), words); until = now + 1100; }
-
-function hud(now: number) {
-  const { mode, play, tally } = game, held = play.ball.state === 'held' && !play.finish, live = mode === 'live';
-  text($('points'), String(tally.points)); text($('trips'), `${tally.possessions} ${tally.possessions === 1 ? 'possession' : 'possessions'}`); text($('shooting'), `${tally.made} of ${tally.shots} shots`);
-  text($('clock'), String(Math.ceil(play.shotClock))); $('clock').classList.toggle('low', play.shotClock <= 5);
-  if (play.event && play.event !== heard) { heard = play.event; const said = SAY[play.event.kind]; if (said) hint(said, now); }
-  if (mode === 'result') { const o = play.outcome!; text($('hint'), o.type === 'made' ? `${play.shot!.kind === 'dunk' ? 'Dunk' : play.shot!.kind === 'layup' ? 'Layup' : o.points === 3 ? 'Three' : 'Jumper'}! +${o.points}` : RESULT[o.type]); until = now + 200; }
-  else if (now > until) text($('hint'), '');
-  const loose = live && play.ball.state === 'loose';
-  $('moves').hidden = !live; shoot.disabled = !held; pass.disabled = !held; power.disabled = !loose && (!held || play.powerCooldown > 0); text(power.firstChild!, loose ? 'Jump' : 'Power');
-  banner.hidden = live || mode === 'result';
-  if (banner.hidden) return;
-  text($('title'), mode === 'paused' ? 'Paused' : 'Your ball');
-  text(next, mode === 'paused' ? 'Resume' : 'Start');
+function outcome(): string {
+  const { play, side, match } = game, o = play.outcome!, r = game.report!;
+  if (o.type !== 'made') { const kept = o.type === 'out' && o.by >= 5, said = kept ? (side ? 'Out off you. Their ball' : 'Out off them. Your ball') : RESULT[o.type][side]; return r.free && !play.free ? `${said} ${r.free} free throws` : said; }
+  if (play.free) return side ? 'They made it' : 'Good!';
+  const what = play.shot!.kind === 'dunk' ? 'Dunk' : play.shot!.kind === 'layup' ? 'Layup' : o.points === 3 ? 'Three' : 'Jumper';
+  return `${side ? `${what} by ${TEAMS[1].short}` : `${what}! +${o.points}`}${r.free && match.free ? ', and a foul!' : ''}`;
 }
 const lesson: readonly (readonly [string, string])[] = touch
-  ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe up or down', 'Crossover, to get past your defender'], ['Swipe right or left', 'Drive to the hoop, or step back'], ['Power', 'Bump through a defender. Jump for a rebound']]
-  : [['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['D', 'Drive to the hoop'], ['A', 'Step back for space'], ['T', 'Power through a defender. Jump for a rebound']];
-$('controls').replaceChildren(...lesson.flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
+  ? [['Shoot', 'Hold the button, let go in the green. Close to the hoop, just tap'], ['Pass', 'Tap Pass, or pull back from your player and let go'], ['Swipe', 'Up or down crosses over, right drives, left steps back'], ['Power', 'Bump through a defender. Jump for a rebound'], ['On defense', 'Jump to block, Steal, or Switch to another player']]
+  : [['\u2190', 'Shoot: hold, and let go in the green. Close to the hoop, just tap'], ['\u2192', 'Pass to an open teammate'], ['\u2191 \u2193', 'Crossover, to get past your defender'], ['D / A', 'Drive to the hoop / step back for space'], ['T', 'Power through a defender. Jump for a rebound'], ['Defense', 'T jumps to block, \u2190 steals, \u2192 switches player']];
+const showLesson = (on: boolean) => $('controls').replaceChildren(...(on ? lesson : []).flatMap(([k, what]) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = what; return [a, b]; }));
 
-const begin = () => { gestures.cancel(); gestures.poll(0); game.start(); next.blur(); };
+let shown = '';
+function hud(now: number) {
+  const { mode, play, side, match: m, report } = game, live = mode === 'live', held = play.ball.state === 'held' && !play.finish, defending = side === 1;
+  // The clock belongs to the possession on screen until it has been counted.
+  const counting = live || mode === 'ready' || (mode === 'paused' && !play.outcome), done = !counting && report?.ended != null;
+  text($('period'), m.over ? '' : periodName(done ? report!.ended! : m.period)); text($('clock'), m.over ? 'Final' : done ? '0.0' : clockText(m, counting ? play : undefined));
+  text($('shot-clock'), play.free || m.over || mode === 'break' ? '' : String(Math.ceil(play.shotClock))); $('shot-clock').classList.toggle('low', play.shotClock <= 5);
+  TEAMS.forEach((t, i) => {
+    const el = $(i ? 'away' : 'home-side'), n = i as 0 | 1, fouls = el.querySelector('.fouls')!;
+    text(el.querySelector('.code')!, t.short); el.title = t.name; el.querySelector<HTMLElement>('.swatch')!.style.background = t.kit.shirt; text(el.querySelector('.score')!, String(m.score[n]));
+    text(fouls, m.fouls[n] >= BONUS ? 'Bonus' : `Fouls ${m.fouls[n]}`); fouls.classList.toggle('bonus', m.fouls[n] >= BONUS); (fouls as HTMLElement).title = 'After 4 fouls in a quarter, every foul means free throws'; el.classList.toggle('ball', !m.over && side === n);
+  });
+  if (play.event && play.event !== heard) { heard = play.event; const said = play.free ? '' : SAY[play.event.kind]?.[side]; if (said) hint(said, now); }
+  if (mode === 'result') { text($('hint'), outcome()); until = now + 200; }
+  else if (live && play.free && !play.meter && held) { text($('hint'), `${defending ? 'Their free throw' : touch ? 'Free throw: hold Shoot' : 'Free throw: hold \u2190'} (${m.free!.of - m.free!.left + 1} of ${m.free!.of})`); until = now + 100; }
+  else if (now > until || !live) text($('hint'), '');
+  const loose = live && play.ball.state === 'loose';
+  $('moves').hidden = !live || (play.free && defending);
+  text(shoot, defending ? 'Steal' : 'Shoot'); text(pass, defending ? 'Switch' : 'Pass'); text(power, defending || loose ? 'Jump' : 'Power');
+  shoot.disabled = defending ? (play.guard?.rest ?? 0) > 0 : !held; pass.disabled = play.free || (!defending && !held); power.disabled = play.free || (!defending && !loose && (!held || play.powerCooldown > 0));
+  skip.hidden = !game.skippable;
+  banner.hidden = live || mode === 'result';
+  const key = `${mode}/${m.period}/${m.over}`;
+  if (key === shown) return;
+  shown = key;
+  const sheet = mode === 'break' || mode === 'over';
+  banner.dataset.kind = sheet ? 'sheet' : ''; $('sheet').replaceChildren(...(sheet ? [scoresheet(m, TEAMS)] : [])); showLesson(mode === 'ready' || mode === 'paused');
+  const first = m.turn === 0 ? 'You have the ball first.' : 'They have the ball first.';
+  const [title, detail, button] = mode === 'paused' ? ['Paused', '', 'Resume'] : mode === 'ready' ? [m.tip === 0 ? 'You win the tip' : 'They win the tip', first, 'Start'] : mode === 'over' ? [matchWinner(m) === 0 ? 'You win!' : 'You lose', m.period > 4 ? 'Final, in overtime.' : 'Final', 'Play again'] : mode === 'break' ? [m.period > 4 ? 'Tied! Overtime' : m.period === 3 ? 'Halftime' : `End of the ${periodName(m.period - 1)} quarter`, first, m.period > 4 ? 'Start overtime' : `Start the ${periodName(m.period)} quarter`] : ['', '', ''];
+  text($('title'), title!); text($('detail'), detail!); text(next, button!);
+  if (!banner.hidden) { banner.scrollTop = 0; next.focus({ preventScroll: true }); }
+}
+
+const begin = () => { gestures.cancel(); gestures.poll(0); if (game.mode === 'over') { game.begin(random(), [TEAMS[0], TEAMS[1]], settings.quarter * 60); game.setOptions(options()); shown = ''; } else { const was = game.play; game.advance(); if (game.play !== was) view.snap(); } next.blur(); };
 next.addEventListener('click', begin);
+const skipIt = () => { skip.blur(); game.skip(); };
+skip.addEventListener('click', skipIt);
 $('open-settings').addEventListener('click', () => { gestures.cancel(); game.pause(); dialog.showModal(); });
 /** Whether the shoot key or button is down. */
 let holding = false;
@@ -51,7 +80,7 @@ shoot.addEventListener('pointerdown', (e) => { shoot.setPointerCapture(e.pointer
 shoot.addEventListener('pointerup', letGo); shoot.addEventListener('pointercancel', letGo); addEventListener('blur', letGo);
 pass.addEventListener('click', () => { pass.blur(); gestures.act('pass'); }); power.addEventListener('click', () => { power.blur(); gestures.act('power'); });
 
-canvas.addEventListener('pointerdown', (e) => { if (game.mode !== 'live' || e.button !== 0) return; canvas.setPointerCapture(e.pointerId); gestures.down(e.pointerId, e.clientX, e.clientY, performance.now(), view.grab(game.play, e.clientX, e.clientY)); });
+canvas.addEventListener('pointerdown', (e) => { if (game.mode !== 'live' || e.button !== 0) return; canvas.setPointerCapture(e.pointerId); gestures.down(e.pointerId, e.clientX, e.clientY, performance.now(), game.side === 1 || game.play.free ? undefined : view.grab(game.play, e.clientX, e.clientY)); });
 canvas.addEventListener('pointermove', (e) => gestures.move(e.pointerId, e.clientX, e.clientY));
 canvas.addEventListener('pointerup', (e) => gestures.up(e.pointerId, e.clientX, e.clientY, performance.now()));
 canvas.addEventListener('pointercancel', () => gestures.cancel());
@@ -63,20 +92,21 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft' || e.code === 'Space') { e.preventDefault(); windUp(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); gestures.act('pass'); }
   else if (e.code === 'KeyT') gestures.act('power');
+  else if (e.code === 'KeyN') skipIt();
   else if (KEYS[e.code]) { e.preventDefault(); gestures.key(...KEYS[e.code]!); }
 });
 addEventListener('keyup', (e) => { if (e.code === 'ArrowLeft' || e.code === 'Space') letGo(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { holding = false; gestures.cancel(); game.pause(); } });
 addEventListener('resize', () => { gestures.cancel(); view.resize(); });
 
-let then = performance.now(), was = game.mode;
+let then = performance.now(), side = game.side;
 function frame(now: number) {
   requestAnimationFrame(frame);
   game.frame((now - then) / 1000, gestures.poll(now)); then = now;
-  if (was !== game.mode) { was = game.mode; if (was === 'ready' || was === 'paused') next.focus({ preventScroll: true }); }
+  // The ball changing ends: look at the other half straight away.
+  if (side !== game.side) { side = game.side; view.snap(); }
   view.pull = game.mode === 'live' ? gestures.pull() : null;
-  view.draw(game.play, DEMO_KITS.home, DEMO_KITS.away); hud(now);
+  const [us, them] = [TEAMS[0].kit, TEAMS[1].kit]; view.draw(game.play, game.side ? them : us, game.side ? us : them, game.side === 1); hud(now);
 }
-next.focus({ preventScroll: true });
 requestAnimationFrame(frame);
 if (import.meta.env.DEV) Object.assign(window, { hoops: { game, view } });

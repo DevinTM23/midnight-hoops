@@ -46,6 +46,16 @@ export const TUNE = {
   finishAt: 2.7, finishRun: 3.7, dunkAt: 3, finishTime: 0.42,
   blockReach: 1.15, block: 0.02, blockPer: 0.013,
 
+  // Fouls: on a shot at the rim, on a jump shot, and per second of leaning on the ball handler
+  foulFinish: 0.17, foulJumper: 0.03, foulReach: 0.008,
+  /** Free throws: chance in the green, and at best outside it. */
+  free: 0.94, freeRough: 0.72, freeLine: 4.57,
+
+  // A person on defense
+  stealAt: 1.45, stealTry: 0.075, stealTryPer: 0.025, stealFoul: 0.2, stealStun: 0.75, fooled: 0.95, stealRest: 1,
+  jumpBlock: 0.24, jumpBlockPer: 0.025, jumpAt: 1.7, /** A late or early jump is the one that fouls. */
+  jumpFoul: 0.12, jumpFoulGood: 0.03, jumpContest: 0.16, slide: 6,
+
   // Rebounds
   reach: 2.45, grab: 0.95, jumpReach: 0.65, grabChance: 0.6, jumpBonus: 0.3,
   /** Defenders have the inside position on a miss. */

@@ -8,7 +8,7 @@ const alone = (x: number, y = MID, seed = 1, skill = flat(6)) => { const s = cre
 const shootAt = (s: PlayState, t: number) => { act(s, 'gather'); while (s.meter && s.meter.t < t) stepPlay(s, []); act(s, 'release'); while (s.ball.state === 'shot' || s.ball.state === 'net') { if (s.outcome) break; stepPlay(s, []); } return s; };
 
 describe('a possession', () => {
-  it('always ends, even when nobody does anything', () => { for (let i = 1; i <= 40; i++) { const s = createPlay({ seed: i }); let n = 0; while (!s.outcome && n++ < 6000) stepPlay(s, []); expect(['clock', 'stolen']).toContain(s.outcome?.type); expect(s.time).toBeLessThanOrEqual(TUNE.shotClock + 0.1); } });
+  it('always ends, even when nobody does anything', () => { for (let i = 1; i <= 40; i++) { const s = createPlay({ seed: i }); let n = 0; while (!s.outcome && n++ < 6000) stepPlay(s, []); expect(['clock', 'stolen', 'foul']).toContain(s.outcome?.type); expect(s.time).toBeLessThanOrEqual(TUNE.shotClock + 0.1); } });
   it('replays exactly from the same seed', () => { for (let i = 1; i < 12; i++) expect(auto(i)).toEqual(auto(i)); });
   it('keeps everyone on the court with sensible numbers', () => { for (let i = 1; i < 60; i++) { const s = createPlay({ seed: i }), bot = createBot(i); while (!s.outcome) { stepPlay(s, botInputs(bot, s)); for (const p of s.players) { expect(p.x >= 0 && p.x <= COURT.length && p.y >= 0 && p.y <= COURT.width && p.z >= 0).toBe(true); } expect(Number.isFinite(s.ball.x + s.ball.y + s.ball.z)).toBe(true); } } });
   it('ignores input that is not a number', () => { const s = createPlay({ seed: 1 }); for (const a of ['aim', 'kick', 'dodge'] as const) act(s, a, NaN, Infinity); expect(s.ball.state).toBe('held'); expect(s.aim).toBeNull(); });

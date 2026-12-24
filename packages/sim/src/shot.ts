@@ -10,9 +10,13 @@ export function contest(s: PlayState, p: Player): number {
 }
 /** The green zone for a jump shot from here: open, close and skilled make it wider. */
 export function greenZone(s: PlayState, p: Player, guarded = s.meter?.guarded ?? contest(s, p)): { from: number; to: number } {
+  if (s.free) return freeZone(p);
   const half = Math.max(0.03, TUNE.greenBase + TUNE.greenPer * p.skill.shooting + TUNE.greenOpen * (1 - guarded) - TUNE.greenFar * Math.max(0, toHoop(p) - 5));
   return { from: TUNE.green - half, to: TUNE.green + half };
 }
+/** The green zone at the free-throw line, where nobody is in the way. */
+export const freeZone = (p: Player) => { const half = 0.055 + 0.0075 * p.skill.shooting; return { from: TUNE.green - half, to: TUNE.green + half }; };
+export const freeChance = (p: Player, t: number) => { const z = freeZone(p), off = Math.max(0, z.from - t, t - z.to); return off === 0 ? TUNE.free : TUNE.freeRough * Math.max(0.05, 1 - off / 0.35); };
 export type Timing = 'perfect' | 'early' | 'late';
 export const timingOf = (z: { from: number; to: number }, t: number): Timing => (t < z.from ? 'early' : t > z.to ? 'late' : 'perfect');
 /** Chance that a jump shot let go at `t` on the meter goes in. */

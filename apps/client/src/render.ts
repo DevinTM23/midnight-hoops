@@ -72,15 +72,16 @@ export class Renderer {
     return Math.hypot(x - at.x, y - at.y) <= GRAB_PX * 1.35 ? at : undefined;
   }
 
-  draw(s: PlayState, us: Kit, them: Kit) {
+  /** `mirror` turns the court round for the other side's attacks, so your basket is always on the left. */
+  draw(s: PlayState, attack: Kit, defense: Kit, mirror = false) {
     const { g, canvas: { width: w, height: h } } = this, b = s.ball, e = s.event, ago = e ? s.tick - e.tick : 99;
     const limit = (v: number, view: number, world: number) => (view > world + 2 * MARGIN ? (world - view) / 2 : Math.min(world + MARGIN - view, Math.max(-MARGIN, v)));
     const ease = this.fresh ? 1 : 0.07;
     this.fresh = false;
-    this.camX += (limit(Math.min(b.x + 3.2, HOOP.x - 2) * PX - w * 0.5, w, W) - this.camX) * ease; this.camY += (limit((b.y * 0.6 + MID * 0.4) * PY - h * 0.54, h, H) - this.camY) * ease;
+    this.camX += (limit((mirror ? COURT.length - Math.min(b.x + 3.2, HOOP.x - 2) : Math.min(b.x + 3.2, HOOP.x - 2)) * PX - w * 0.5, w, W) - this.camX) * ease; this.camY += (limit((b.y * 0.6 + MID * 0.4) * PY - h * 0.54, h, H) - this.camY) * ease;
     const jolt = this.shake && e && ago < 12 && ['dunk', 'block', 'power'].includes(e.kind) ? Math.ceil((12 - ago) / 4) : 0;
     const ox = this.ox = -Math.round(this.camX) + (ago % 2 ? jolt : -jolt), oy = this.oy = -Math.round(this.camY) + (ago % 4 < 2 ? jolt : 0);
-    const X = (m: number) => ox + Math.round(m * PX), Y = (m: number) => oy + Math.round(m * PY), Z = (m: number) => Math.round(m * PZ);
+    const flat = (m: number) => ox + Math.round(m * PX), X = (m: number) => flat(mirror ? COURT.length - m : m), Y = (m: number) => oy + Math.round(m * PY), Z = (m: number) => Math.round(m * PZ);
     g.fillStyle = '#141230'; g.fillRect(0, 0, w, h); g.drawImage(this.court, ox - MARGIN, oy - MARGIN);
 
     // Pass circles and the aim line
@@ -100,11 +101,11 @@ export class Renderer {
     for (const p of s.players) { const small = Math.min(3, Math.round(p.z * 2)); g.fillRect(X(p.x) - 5 + small, Y(p.y) - 1, 10 - small * 2, 2); }
     if (b.state !== 'held') g.fillRect(X(b.x) - 2, Y(b.y) - 1, 4, 2);
 
-    const hero = b.state === 'loose' && !s.outcome ? reboundHero(s) : null;
+    const hero = b.state === 'loose' && !s.outcome ? reboundHero(s, s.guard ? 1 : 0) : s.guard && !s.outcome ? s.players[s.guard.me] : null;
     const things: { y: number; draw: () => void }[] = s.players.map((p) => ({ y: p.y, draw: () => {
       const speed = Math.hypot(p.vx, p.vy), step = Math.floor(s.time * 8 + p.id * 0.7) % 2 === 0, has = p === holder;
       let pose: Pose, flip = p.team === 0 ? p.vx < -1.5 && !has : p.vx < 1.8, high = Z(p.z);
-      if (p.stun > 0.55 && p.team === 1) pose = 'down';
+      if (p.stun > 0.55 && p.z <= 0 && p.id !== s.guard?.me) pose = 'down';
       else if (has && s.finish) pose = s.finish.t > 0.35 ? 'reach' : 'hold';
       else if (has && s.meter) pose = s.meter.t > 0.4 ? 'up' : 'hold';
       else if (p.z > 0.05) { pose = 'up'; if (p.team === 0 && s.shot?.by === p.id && s.shot.kind !== 'jumper') pose = 'reach'; }
@@ -113,11 +114,12 @@ export class Renderer {
       else if (p.team === 1 && holder && p.slot === holder.slot && speed < 2.6) pose = 'guard';
       else pose = speed < 0.8 ? 'stand' : step ? 'runA' : 'runB';
       if (has && (s.meter || s.finish)) flip = false;
-      const img = sprite(p.team === 0 ? us : them, p.id, pose, flip), x = X(p.x) - 5, y = Y(p.y) - img.height + 1 - high;
+      if (mirror) flip = !flip;
+      const img = sprite(p.team === 0 ? attack : defense, p.id % 5 + (mirror === (p.team === 0) ? 5 : 0), pose, flip), x = X(p.x) - 5, y = Y(p.y) - img.height + 1 - high;
       // Drives leave a trail.
-      if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power')) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * 0.7), Math.round(y - p.vy * i * 0.5)); g.globalAlpha = 1; }
+      if (has && (s.move?.kind === 'drive' || s.move?.kind === 'power')) for (let i = 3; i > 0; i--) { g.globalAlpha = 0.4 - i * 0.1; g.drawImage(img, Math.round(x - p.vx * i * (mirror ? -0.7 : 0.7)), Math.round(y - p.vy * i * 0.5)); g.globalAlpha = 1; }
       g.drawImage(img, x, y);
-      if (has || p === hero) { const ax = X(p.x), ay = y - 6; g.fillStyle = has ? '#e0202c' : '#ffd23f'; g.fillRect(ax - 3, ay, 7, 2); g.fillRect(ax - 2, ay + 2, 5, 1); g.fillRect(ax - 1, ay + 3, 3, 1); }
+      if ((has && !s.guard) || p === hero) { const ax = X(p.x), ay = y - 6; g.fillStyle = has ? '#e0202c' : '#ffd23f'; g.fillRect(ax - 3, ay, 7, 2); g.fillRect(ax - 2, ay + 2, 5, 1); g.fillRect(ax - 1, ay + 3, 3, 1); }
     } }));
     const ball = () => {
       const bounce = holder && !s.meter && !s.finish && !s.outcome ? Math.abs(Math.sin(s.time * 9)) * 0.85 + 0.12 : b.z, x = X(b.x), y = Y(b.y) - Z(bounce);
@@ -125,12 +127,12 @@ export class Renderer {
     };
     const above = b.state !== 'net' && b.z > HOOP.z - 0.1;
     if (!above) things.push({ y: b.state === 'net' ? MID + 0.05 : b.y + 0.03, draw: ball });
-    things.push({ y: MID + 0.1, draw: () => this.hoop(X, Y, Z, 1, b.state === 'net') });
-    this.hoop(X, Y, Z, -1, false);
+    things.push({ y: MID + 0.1, draw: () => this.hoop(flat, Y, Z, mirror ? -1 : 1, b.state === 'net') });
+    this.hoop(flat, Y, Z, mirror ? 1 : -1, false);
     things.sort((m, n) => m.y - n.y).forEach((t) => t.draw());
     if (above) ball();
 
-    if (holder && s.meter) {
+    if (holder && s.meter && !mirror) {
       // The meter: let go while the bar is in the green
       const z = greenZone(s, holder), full = 40, x = X(holder.x) - 17, y = Y(holder.y) + 4, t = Math.min(1, s.meter.t), inside = t >= z.from && t <= z.to;
       g.fillStyle = '#10183f'; g.fillRect(x - 2, y - full - 2, 9, full + 4); g.fillStyle = '#46507e'; g.fillRect(x, y - full, 5, full);

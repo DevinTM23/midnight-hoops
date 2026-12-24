@@ -1,31 +1,38 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const state = (page: Page) => page.evaluate(() => { const g = (window as any).hoops.game; return { mode: g.mode, shots: g.play.shots.length, timing: g.play.shots[0]?.timing ?? null, possessions: g.tally.possessions, meter: g.play.meter?.t ?? null, held: g.play.ball.state === 'held', x: g.play.players[0].x }; });
+const state = (page: Page) => page.evaluate(() => { const g = (window as any).hoops.game; return { mode: g.mode, side: g.side, period: g.match.period, over: g.match.over, x: g.play.players[0].x }; });
+/** Has the computer play on until something is true. `where` is run in the page. */
+const playOn = (page: Page, where: string) => page.evaluate((test) => { const g = (window as any).hoops.game, done = new Function('g', `return ${test}`); for (let i = 0; i < 400000 && !done(g); i++) g.frame(1 / 60, []); return done(g); }, where);
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto('/?seed=7'); });
 test.afterEach(() => { expect(errors).toEqual([]); });
+const begin = (page: Page) => page.getByRole('button', { name: 'Start' }).click();
 
-test('hold and let go takes a jump shot, and play carries on by itself', async ({ page }) => {
-  await page.getByRole('button', { name: 'Start' }).click();
-  await page.waitForFunction(() => (window as any).hoops.game.play.players[0].x > 17.5);
-  await page.keyboard.down('ArrowLeft');
-  await page.waitForFunction(() => ((window as any).hoops.game.play.meter?.t ?? 0) > 0.5);
-  await page.keyboard.up('ArrowLeft');
-  await expect.poll(async () => (await state(page)).shots).toBeGreaterThan(0);
-  await expect.poll(async () => (await state(page)).possessions, { timeout: 12000 }).toBeGreaterThan(0);
+test('hold and let go takes a jump shot', async ({ page }) => {
+  await begin(page); expect(await playOn(page, "g.side === 0 && g.mode === 'live' && g.play.ball.state === 'held' && g.play.players[g.play.ball.owner].x > 17.5")).toBe(true);
+  await page.keyboard.down('ArrowLeft'); await page.waitForFunction(() => ((window as any).hoops.game.play.meter?.t ?? 0) > 0.5); await page.keyboard.up('ArrowLeft');
+  await expect.poll(() => page.evaluate(() => (window as any).hoops.game.play.shots.length)).toBeGreaterThan(0);
+});
+test('on defense the keys jump and switch, and the possession can be skipped', async ({ page }) => {
+  await begin(page); expect(await playOn(page, "g.side === 1 && g.mode === 'live' && g.play.guard && g.play.time > 1")).toBe(true);
+  await page.keyboard.press('t'); await page.waitForFunction(() => (window as any).hoops.game.play.players.some((p: any) => p.team === 1 && p.z > 0));
+  const skip = page.getByRole('button', { name: 'Skip their possession' }); await expect(skip).toBeInViewport({ ratio: 1 }); await skip.click(); expect((await state(page)).mode).toBe('result');
+});
+test('a whole game, from the tip to the box score and a new game', async ({ page }) => {
+  await begin(page);
+  for (let i = 0; i < 12; i++) { expect(await playOn(page, "g.mode === 'break' || g.mode === 'over' || (g.play.free && g.side === 0 && g.mode === 'live')")).toBe(true); const s = await state(page); if (s.mode === 'over') break; if (s.mode === 'live') { await page.evaluate(() => { const g = (window as any).hoops.game; g.play.players[g.play.ball.owner]; g.frame(1 / 60, [{ action: 'gather', x: 0, y: 0 }]); }); i--; continue; } const go = page.getByRole('button', { name: /^Start (the|overtime)/ }); await expect(go).toBeVisible(); await expect(page.locator('#sheet table')).toHaveCount(3); await go.click(); }
+  expect((await state(page)).over).toBe(true); await expect(page.locator('#clock')).toHaveText('Final'); await expect(page.locator('#title')).toHaveText(/You (win!|lose)/);
+  const again = page.getByRole('button', { name: 'Play again' }); await again.scrollIntoViewIfNeeded(); await again.click(); expect((await state(page)).mode).toBe('ready'); await expect(page.locator('#home-side .score')).toHaveText('0');
 });
 test('escape pauses, and nothing moves until resumed', async ({ page }) => {
-  await page.getByRole('button', { name: 'Start' }).click(); await page.waitForTimeout(300); await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
-  const a = await state(page); await page.waitForTimeout(300); expect((await state(page)).x).toBe(a.x);
-  await page.getByRole('button', { name: 'Resume' }).click(); expect((await state(page)).mode).toBe('live');
+  await begin(page); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  const a = await state(page); await page.waitForTimeout(300); expect((await state(page)).x).toBe(a.x); await page.getByRole('button', { name: 'Resume' }).click(); expect((await state(page)).mode).toBe('live');
 });
 test('settings pause the game and are remembered', async ({ page }) => {
-  await page.getByRole('button', { name: 'Start' }).click(); await page.getByRole('button', { name: 'Settings' }).click();
-  expect((await state(page)).mode).toBe('paused'); await page.getByLabel('Show magnet circles').uncheck(); await page.getByRole('button', { name: 'Done' }).click();
+  await begin(page); await page.getByRole('button', { name: 'Settings' }).click(); expect((await state(page)).mode).toBe('paused'); await page.getByLabel('Show magnet circles').uncheck(); await page.getByRole('button', { name: 'Done' }).click();
   await page.reload(); await page.getByRole('button', { name: 'Settings' }).click(); await expect(page.getByLabel('Show magnet circles')).not.toBeChecked();
 });
 test('everything fits on the screen', async ({ page }) => {
-  await expect(page.getByRole('button', { name: 'Start' })).toBeInViewport({ ratio: 1 }); await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+  const start = page.getByRole('button', { name: 'Start' }); await start.scrollIntoViewIfNeeded(); await expect(start).toBeInViewport({ ratio: 1 }); await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -9,14 +9,16 @@
 <body>
   <canvas id="court" aria-label="Basketball court"></canvas>
   <header id="hud">
-    <div id="board"><b id="points">0</b><div class="lines"><span id="trips"></span><span id="shooting"></span></div><div class="shotclock"><span>Shot clock</span><b id="clock">24</b></div></div>
+    <div id="board"><div id="home-side" class="side"><span class="swatch"></span><span class="code"></span><span class="fouls"></span><b class="score"></b></div><div class="time"><span id="period"></span><b id="clock"></b><span id="shot-clock" title="Shot clock"></span></div><div id="away" class="side"><b class="score"></b><span class="code"></span><span class="swatch"></span><span class="fouls"></span></div></div>
     <button id="open-settings" type="button">Settings</button>
   </header>
   <div id="hint" role="status"></div>
+  <button id="skip" class="quiet" type="button" hidden>Skip their possession<kbd>N</kbd></button>
   <div id="moves" hidden><button id="power" type="button">Power</button><button id="pass" type="button">Pass</button><button id="shoot" type="button">Shoot</button></div>
-  <section id="banner"><h1 id="title"></h1><dl id="controls"></dl><button id="next" type="button"></button></section>
+  <section id="banner"><h1 id="title"></h1><p id="detail"></p><div id="sheet"></div><dl id="controls"></dl><button id="next" type="button"></button></section>
   <dialog id="settings" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
+    <div class="row"><label for="set-quarter">Quarter length</label><output id="out-quarter" for="set-quarter"></output><input id="set-quarter" type="range" aria-describedby="help-quarter"><p id="help-quarter">Starts with your next game.</p></div>
     <div class="row"><label for="set-aim">Aim sensitivity</label><output id="out-aim" for="set-aim"></output><input id="set-aim" type="range" aria-describedby="help-aim"><p id="help-aim">Higher needs a shorter drag for a long pass.</p></div>
     <div class="row"><label for="set-magnet">Pass magnet size</label><output id="out-magnet" for="set-magnet"></output><input id="set-magnet" type="range" aria-describedby="help-magnet"><p id="help-magnet">How close your aim must land to a teammate to lock on.</p></div>
     <div class="row check"><label for="set-circles">Show magnet circles</label><input id="set-circles" type="checkbox"></div>

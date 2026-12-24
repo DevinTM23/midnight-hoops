@@ -1,15 +1,15 @@
 import { moveDefense, moveSupport } from './ai.ts';
 import { clamp, confine, COURT, dist, HOOP, isOut, isThree, MID, toHoop } from './court.ts';
 import { createRng, nextFloat, range, type Rng } from './rng.ts';
-import { contest, finishChance, finishKind, greenZone, jumperChance, timingOf, type Timing } from './shot.ts';
+import { contest, finishChance, finishKind, freeChance, greenZone, jumperChance, timingOf, type Timing } from './shot.ts';
 import { GRAVITY, TICK, TUNE } from './tuning.ts';
 
 /** What somebody is good at, each from 1 to 10. */
 export interface Skill { shooting: number; inside: number; passing: number; defense: number; speed: number }
 export const flat = (n: number): Skill => ({ shooting: n, inside: n, passing: n, defense: n, speed: n });
 
-/** How a possession ended. `rebound` is a miss the other side picked up. */
-export interface Outcome { type: 'made' | 'rebound' | 'stolen' | 'intercepted' | 'charge' | 'out' | 'clock'; points: 0 | 2 | 3; /** Who scored or lost it. */ by: number; x: number; y: number }
+/** How a possession ended. `rebound` is a miss the other side picked up, `fouled` a foul on a missed shot, `foul` any other foul, and `missed` a free throw. */
+export interface Outcome { type: 'made' | 'rebound' | 'stolen' | 'intercepted' | 'charge' | 'out' | 'clock' | 'fouled' | 'foul' | 'missed' | 'horn'; points: 0 | 1 | 2 | 3; /** Free throws to come. */ free: number; /** The defender who fouled, or -1. */ fouler: number; /** Who scored or lost it. */ by: number; x: number; y: number }
 export interface PlaySetup {
   seed: number;
   /** Five each: point guard, shooting guard, small forward, power forward, center. */
@@ -22,6 +22,13 @@ export interface PlaySetup {
   aimSpeed?: number;
   /** A person has the ball, and is a little quicker. */
   quick?: boolean;
+  /** A person is on defense, and controls one defender. */
+  defend?: boolean;
+  /** A break after a steal: most of the defense is still getting back. */
+  fast?: boolean;
+  shotClock?: number;
+  /** A free throw by the attacker in this slot, with nobody in the way. */
+  free?: number;
 }
 export interface PlayInput { tick: number; action: 'aim' | 'cancel' | 'kick' | 'pass' | 'dodge' | 'power' | 'gather' | 'release'; x: number; y: number }
 
@@ -43,10 +50,12 @@ export interface Ball {
   age: number;
   state: 'held' | 'pass' | 'shot' | 'loose' | 'net';
 }
-export interface ShotTry { by: number; kind: 'jumper' | 'layup' | 'dunk'; points: 2 | 3; good: boolean; timing: Timing | null; /** 0 open to 1 covered. */ contest: number; blocked: boolean }
-export type Kind = 'steal' | 'crossed' | 'power' | 'stopped' | 'rebound' | 'block' | 'rim' | 'swish' | 'perfect' | 'early' | 'late' | 'dunk';
+export interface ShotTry { by: number; kind: 'jumper' | 'layup' | 'dunk'; points: 1 | 2 | 3; good: boolean; timing: Timing | null; /** 0 open to 1 covered. */ contest: number; blocked: boolean; /** Closest defender, who gets the block. */ foe: number; fouled: boolean; /** Teammate who set it up, or -1. */ from: number }
+/** The defender a person controls, who had the ball when they were picked, and seconds until the next try. */
+export interface Guard { me: number; owner: number; rest: number }
+export type Kind = 'steal' | 'crossed' | 'power' | 'stopped' | 'rebound' | 'block' | 'rim' | 'swish' | 'perfect' | 'early' | 'late' | 'dunk' | 'reach' | 'foul';
 export interface PlayState {
-  tick: number; time: number; rng: Rng; assist: number; aimSpeed: number; quick: boolean;
+  tick: number; time: number; rng: Rng; assist: number; aimSpeed: number; quick: boolean; free: boolean; guard: Guard | null;
   players: Player[]; ball: Ball;
   shotClock: number;
   aim: { x: number; y: number } | null;
@@ -60,6 +69,8 @@ export interface PlayState {
   shots: ShotTry[];
   /** Everyone who had the ball, in order, for assists. */
   chain: number[];
+  /** When the ball handler got the ball. */
+  since: number;
   crossCooldown: number; driveCooldown: number; powerCooldown: number;
   /** The defender cannot reach in for this long. */
   settle: number;
@@ -82,16 +93,23 @@ export function createPlay(setup: PlaySetup): PlayState {
   const clean = (k: Skill | undefined): Skill => { const out = flat(6); if (k) for (const n of Object.keys(out) as (keyof Skill)[]) out[n] = option(k[n], 6, 1, 10); return out; };
   const add = (team: 0 | 1, slot: number, x: number, y: number, skill: Skill) => { const p: Player = { id: players.length, team, slot, skill, x, y, vx: 0, vy: 0, z: 0, vz: 0, stun: 0, rest: 0 }; confine(p, 0.5); players.push(p); };
   START.forEach(([dx, dy], i) => add(0, i, x0 + dx + (i ? range(rng, -0.8, 0.8) : 0), i ? MID + dy + range(rng, -0.6, 0.6) : y0, clean(setup.offense?.[i])));
-  START.forEach(([dx, dy], i) => add(1, i, Math.max(x0 + dx + 4, 18 + i), MID + dy * 0.7, clean(setup.defense?.[i])));
+  START.forEach(([dx, dy], i) => add(1, i, setup.fast && i > 1 ? x0 - 3 + i : Math.max(x0 + dx + 4, 18 + i), MID + dy * 0.7, clean(setup.defense?.[i])));
+  const free = setup.free !== undefined, at = free ? clamp(Math.trunc(setup.free!), 0, 4) : 0;
+  if (free) {
+    // Shooter at the line, two teammates and three defenders along the lane, everyone else back
+    const lane = (p: Player, i: number, side: number) => { p.x = HOOP.x - 0.6 - i * 1.15; p.y = MID + side * 2.8; };
+    for (const p of players) { const k = (p.slot - at + 5) % 5; if (p.team === 0) { if (k === 0) { p.x = HOOP.x - TUNE.freeLine; p.y = MID; } else if (k < 3) lane(p, 1, k === 1 ? 1 : -1); else { p.x = 17; p.y = MID + (k === 3 ? 3 : -3); } } else if (k < 2) lane(p, 0, k ? 1 : -1); else if (k === 2) lane(p, 2, 1); else { p.x = 18; p.y = MID + (k === 3 ? 2 : -2); } }
+  }
+  const shooter = players[at]!;
   return {
-    tick: 0, time: 0, rng, assist: option(setup.assist, 1.5, 0, TUNE.assistMax), aimSpeed: option(setup.aimSpeed, 0.25, 0.05, 1), quick: setup.quick ?? false,
-    players, ball: { x: x0 + HAND, y: y0, z: CARRY, vx: 0, vy: 0, vz: 0, owner: 0, target: -1, last: 0, age: 0, state: 'held' },
-    shotClock: TUNE.shotClock, aim: null, move: null, meter: null, finish: null, shot: null, shots: [], chain: [0], crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: 0.5, boards: [], taker: -1, event: null, scored: null, outcome: null,
+    tick: 0, time: 0, rng, assist: option(setup.assist, 1.5, 0, TUNE.assistMax), aimSpeed: option(setup.aimSpeed, 0.25, 0.05, 1), quick: setup.quick ?? false, free, guard: setup.defend && !free ? { me: 5, owner: 0, rest: 0 } : null,
+    players, ball: { x: shooter.x + HAND, y: shooter.y, z: CARRY, vx: 0, vy: 0, vz: 0, owner: at, target: -1, last: at, age: 0, state: 'held' },
+    shotClock: option(setup.shotClock, TUNE.shotClock, 1, TUNE.shotClock), aim: null, move: null, meter: null, finish: null, shot: null, shots: [], chain: [at], since: 0, crossCooldown: 0, driveCooldown: 0, powerCooldown: 0, settle: 0.5, boards: [], taker: -1, event: null, scored: null, outcome: null,
   };
 }
 
 const say = (s: PlayState, kind: Kind, at: { x: number; y: number } = s.ball) => { s.event = { kind, tick: s.tick, x: at.x, y: at.y }; };
-const end = (s: PlayState, type: Outcome['type'], by: number, points: Outcome['points'] = 0) => { s.aim = null; s.meter = null; s.outcome = { type, points, by, x: clamp(s.ball.x, 0, COURT.length), y: clamp(s.ball.y, 0, COURT.width) }; };
+const end = (s: PlayState, type: Outcome['type'], by: number, points: Outcome['points'] = 0, free = 0, fouler = -1) => { s.aim = null; s.meter = null; s.outcome = { type, points, free, fouler, by, x: clamp(s.ball.x, 0, COURT.length), y: clamp(s.ball.y, 0, COURT.width) }; };
 /** The attacker with the ball, when they are free to do something with it. */
 export const handler = (s: PlayState): Player | null => (s.ball.state === 'held' && !s.finish ? s.players[s.ball.owner] ?? null : null);
 /** The defender closest to somebody. */
@@ -155,16 +173,21 @@ function gather(s: PlayState, c: Player) {
   s.finish = { kind, t: 0, x: c.x, y: c.y, guarded: contest(s, c) }; s.move = null;
 }
 /** Lets a jump shot go. Mostly it matters how open they were when they went up; a late hand in the face counts a little. */
-function letGo(s: PlayState, c: Player, t: number) { const hand = 0.7 * s.meter!.guarded + 0.3 * contest(s, c); attempt(s, c, 'jumper', jumperChance(s, c, t, hand), timingOf(greenZone(s, c, s.meter!.guarded), t), hand); }
+function letGo(s: PlayState, c: Player, t: number) { if (s.free) { attempt(s, c, 'jumper', freeChance(c, t), timingOf(greenZone(s, c), t), 0); return; } const hand = 0.7 * s.meter!.guarded + 0.3 * contest(s, c); attempt(s, c, 'jumper', jumperChance(s, c, t, hand), timingOf(greenZone(s, c, s.meter!.guarded), t), hand); }
 function attempt(s: PlayState, c: Player, kind: ShotTry['kind'], chance: number, timing: Timing | null, guarded: number) {
-  const b = s.ball, foe = nearestFoe(s, c), near = dist(foe.x, foe.y, c.x, c.y), points = kind === 'jumper' && isThree(c) ? 3 : 2;
-  const blocked = foe.stun <= 0 && near < TUNE.blockReach && nextFloat(s.rng) < (TUNE.block + TUNE.blockPer * foe.skill.defense) * (kind === 'dunk' ? 0.4 : kind === 'jumper' ? 0.4 : 1);
-  const good = !blocked && nextFloat(s.rng) < chance;
-  s.shot = { by: c.id, kind, points, good, timing, contest: guarded, blocked };
+  const b = s.ball, foe = nearestFoe(s, c), near = dist(foe.x, foe.y, c.x, c.y), points = s.free ? 1 : kind === 'jumper' && isThree(c) ? 3 : 2;
+  // A person who left the floor in time can get a hand on it, or a hand on the shooter.
+  const me = s.guard ? s.players[s.guard.me]! : null, up = me !== null && me.stun <= 0 && me.z > 0.12 && dist(me.x, me.y, c.x, c.y) < TUNE.jumpAt, hard = kind === 'dunk' ? 0.5 : kind === 'jumper' ? 0.7 : 1;
+  const swat = up && nextFloat(s.rng) < (TUNE.jumpBlock + TUNE.jumpBlockPer * me.skill.defense) * hard * (me.z > 0.45 ? 1 : 0.55);
+  const blocked = !s.free && (swat || (foe.stun <= 0 && near < TUNE.blockReach && nextFloat(s.rng) < (TUNE.block + TUNE.blockPer * foe.skill.defense) * (kind === 'dunk' ? 0.4 : kind === 'jumper' ? 0.4 : 1))), who = up ? me : foe;
+  const fouled = !blocked && !s.free && nextFloat(s.rng) < (kind === 'jumper' ? TUNE.foulJumper : TUNE.foulFinish) * guarded + (up ? (me.z > 0.45 ? TUNE.jumpFoulGood : TUNE.jumpFoul) * hard : 0);
+  const setUp = s.chain.at(-2), from = !s.free && setUp !== undefined && setUp !== c.id && s.time - s.since < 3.2 ? setUp : -1, good = !blocked && nextFloat(s.rng) < chance - (up ? TUNE.jumpContest : 0);
+  s.shot = { by: c.id, kind, points, good, timing, contest: guarded, blocked, foe: who.id, fouled, from };
   s.shots.push(s.shot); s.meter = null; s.finish = null; s.move = null;
   Object.assign(b, { owner: -1, target: -1, last: c.id, age: 0 });
-  if (near < 2.2 && foe.stun <= 0 && foe.z <= 0) foe.vz = 3.6;
-  if (blocked) { b.last = foe.id; b.state = 'loose'; const dx = c.x - HOOP.x, dy = c.y - HOOP.y, l = Math.sqrt(dx * dx + dy * dy) || 1; b.vx = (dx / l) * range(s.rng, 1, 5) + range(s.rng, -2, 2); b.vy = (dy / l) * range(s.rng, 1, 5) + range(s.rng, -2, 2); b.vz = range(s.rng, 0, 2); say(s, 'block'); return; }
+  if (!s.free && near < 2.2 && foe !== me && foe.stun <= 0 && foe.z <= 0) foe.vz = 3.6;
+  // Swatted away from everybody who was going for the rebound
+  if (blocked) { b.last = who.id; b.state = 'loose'; const dx = c.x - HOOP.x, dy = c.y - HOOP.y, l = Math.sqrt(dx * dx + dy * dy) || 1; b.vx = (dx / l) * range(s.rng, 1, 5) + range(s.rng, -2, 2); b.vy = (dy / l) * range(s.rng, 1, 5) + range(s.rng, -2, 2); b.vz = range(s.rng, 0, 2); say(s, 'block'); return; }
   if (kind === 'dunk') {
     b.x = HOOP.x; b.y = HOOP.y; b.z = HOOP.z + 0.1;
     if (good) { say(s, 'dunk'); drop(s); } else rimOut(s, 1.5);
@@ -184,6 +207,8 @@ function rimOut(s: PlayState, lively = 1) {
   for (const p of s.players) p.rest = 0;
   s.shotClock = Math.max(s.shotClock, TUNE.secondClock);
   say(s, 'rim');
+  if (s.free) end(s, 'missed', s.shot!.by);
+  else if (s.shot?.fouled) { say(s, 'foul'); end(s, 'fouled', s.shot.by, 0, s.shot.points, s.shot.foe); }
 }
 
 // ---- What the person or the computer asks for
@@ -196,6 +221,7 @@ function applyInput(s: PlayState, i: PlayInput) {
   }
   if (i.action === 'release') { if (s.meter) letGo(s, c, s.meter.t); return; }
   if (s.meter) return;
+  if (s.free) { if (i.action === 'gather') s.meter = { t: 0, guarded: 0 }; return; }
   if (i.action === 'cancel') s.aim = null;
   else if (i.action === 'gather') gather(s, c);
   else if (i.action === 'pass') { const p = openMate(s); if (p) { const at = lead(s, p); throwTo(s, at.x, at.y, p.id); } }
@@ -220,8 +246,23 @@ function dodge(s: PlayState, c: Player, v: { x: number; y: number }) {
   const d = nearestFoe(s, c);
   if (d.stun <= 0 && dist(d.x, d.y, c.x, c.y) < 2.2 && nextFloat(s.rng) < clamp(TUNE.crossWin + TUNE.crossPer * (c.skill.speed - d.skill.defense), 0.15, 0.85)) { d.stun = TUNE.crossStun; d.vx *= 0.2; d.vy = -s.move.dir * 1.5; say(s, 'crossed', d); }
 }
-/** The attacker with the best chance at a loose ball. */
-export const reboundHero = (s: PlayState): Player | null => { const at = landing(s); let best: Player | null = null; for (const p of s.players) if (p.team === 0 && p.stun <= 0 && (!best || dist(p.x, p.y, at.x, at.y) < dist(best.x, best.y, at.x, at.y))) best = p; return best; };
+/** What a person asks of their defender. */
+function guardInput(s: PlayState, g: Guard, i: PlayInput) {
+  const b = s.ball, me = s.players[g.me]!, c = s.players[b.owner];
+  if (i.action === 'pass') { const others = s.players.filter((p) => p.team === 1 && p.id !== g.me && p.stun <= 0).sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y) || p.id - q.id); if (others[0]) g.me = others[0].id; return; }
+  if (i.action === 'power') { const p = b.state === 'loose' ? reboundHero(s, 1) : me; if (p && p.z <= 0 && p.stun <= 0) { p.vz = 4; g.me = p.id; /* Nobody was shooting: they are out of it until they land and turn round. */ if (b.state === 'held' && !s.meter && !s.finish) p.stun = TUNE.fooled; } return; }
+  if (me.stun > 0 || me.z > 0) return;
+  if (i.action === 'dodge') { if (Number.isFinite(i.y) && Math.abs(i.y) > 0.5) me.vy = TUNE.slide * Math.sign(i.y); return; }
+  if (i.action !== 'gather' || g.rest > 0) return;
+  g.rest = TUNE.stealRest;
+  if (!c || b.state !== 'held' || s.finish || dist(me.x, me.y, c.x, c.y) > TUNE.stealAt) { me.stun = 0.25; say(s, 'reach', me); return; }
+  const open = s.move ? 1.35 : 1;
+  if (nextFloat(s.rng) < clamp(TUNE.stealTry + TUNE.stealTryPer * (me.skill.defense - c.skill.passing), 0.05, 0.5) * open) { s.taker = me.id; say(s, 'steal'); end(s, 'stolen', c.id); return; }
+  if (nextFloat(s.rng) < TUNE.stealFoul) { say(s, 'foul'); end(s, 'foul', c.id, 0, 0, me.id); return; }
+  me.stun = TUNE.stealStun; say(s, 'reach', me);
+}
+/** Whoever is best placed for a loose ball. */
+export const reboundHero = (s: PlayState, team: 0 | 1 = 0): Player | null => { const at = landing(s); let best: Player | null = null; for (const p of s.players) if (p.team === team && p.stun <= 0 && (!best || dist(p.x, p.y, at.x, at.y) < dist(best.x, best.y, at.x, at.y))) best = p; return best; };
 /** Where a ball in the air comes down to hand height. */
 export function landing(s: PlayState): { x: number; y: number } {
   const b = s.ball, above = Math.max(0, b.z - 1.8), t = Math.max(0, (b.vz + Math.sqrt(Math.max(0, b.vz * b.vz + 2 * GRAVITY * above))) / GRAVITY), at = { x: b.x + b.vx * t, y: b.y + b.vy * t };
@@ -285,11 +326,12 @@ function reachIn(s: PlayState, c: Player, dt: number) {
   for (const d of s.players) {
     if (d.team === 0 || d.stun > 0 || dist(d.x, d.y, c.x, c.y) > TUNE.stealReach) continue;
     if (nextFloat(s.rng) < Math.max(0.01, TUNE.stealRate + TUNE.stealPer * (d.skill.defense - c.skill.passing)) * dt * (s.move?.kind === 'drive' ? 2 : 1)) { s.taker = d.id; say(s, 'steal'); end(s, 'stolen', c.id); return; }
+    if (!s.meter && nextFloat(s.rng) < TUNE.foulReach * dt * (s.move ? 3 : 1)) { say(s, 'foul'); end(s, 'foul', c.id, 0, 0, d.id); return; }
   }
 }
 function take(s: PlayState, p: Player) {
   Object.assign(s.ball, { state: 'held', owner: p.id, target: -1, last: p.id, age: 0, vx: 0, vy: 0, vz: 0 });
-  s.settle = TUNE.firstTouch; s.move = null; s.driveCooldown = 0; s.chain.push(p.id);
+  s.settle = TUNE.firstTouch; s.move = null; s.driveCooldown = 0; s.chain.push(p.id); s.since = s.time;
 }
 
 function moveBall(s: PlayState, dt: number) {
@@ -324,16 +366,17 @@ function moveBall(s: PlayState, dt: number) {
     p.rest = 0.22;
     if (nextFloat(s.rng) >= (TUNE.grabChance + 0.02 * p.skill.inside + (p.z > 0.05 ? TUNE.jumpBonus : 0)) * (p.team === 1 && s.shot ? TUNE.boxedOut : 1)) continue;
     if (p.team === 1) { s.taker = p.id; b.owner = p.id; b.state = 'held'; end(s, s.shot ? 'rebound' : 'stolen', s.shot?.by ?? b.last); return; }
-    if (s.shot) { s.boards.push(p.id); say(s, 'rebound', p); s.shotClock = Math.max(s.shotClock, TUNE.secondClock); s.shot = null; }
+    if (s.shot) { s.boards.push(p.id); say(s, 'rebound', p); s.shotClock = Math.max(s.shotClock, TUNE.secondClock); s.shot = null; s.chain = []; }
     take(s, p);
     return;
   }
 }
 
 /** Advances the possession by one tick. Does nothing once it is over. */
-export function stepPlay(s: PlayState, inputs: readonly PlayInput[]): void {
+export function stepPlay(s: PlayState, inputs: readonly PlayInput[], defending: readonly PlayInput[] = []): void {
   if (s.outcome) return;
   for (const i of inputs) if (i.tick === s.tick && !s.outcome && s.scored === null) applyInput(s, i);
+  if (s.guard) for (const i of defending) if (i.tick === s.tick && !s.outcome && s.scored === null) guardInput(s, s.guard, i);
   if (s.outcome) return;
   const dt = TICK * (s.aim ? s.aimSpeed : 1);
   s.tick++; s.time += dt;
@@ -343,15 +386,16 @@ export function stepPlay(s: PlayState, inputs: readonly PlayInput[]): void {
     if (p.vz !== 0 || p.z > 0) { if (s.finish && p.id === s.ball.owner) continue; p.vz -= GRAVITY * dt; p.z += p.vz * dt; if (p.z <= 0) { p.z = 0; p.vz = 0; } }
     if (p.stun > 0) { p.stun = Math.max(0, p.stun - dt); p.x += p.vx * dt; p.y += p.vy * dt; const k = Math.max(0, 1 - 5 * dt); p.vx *= k; p.vy *= k; confine(p, 0.3); }
   }
-  if (s.scored !== null) { s.scored -= dt; moveBall(s, dt); moveSupport(s, dt); moveDefense(s, dt); if (s.scored <= 0) { s.ball.z = Math.max(0.12, s.ball.z); end(s, 'made', s.shot!.by, s.shot!.points); } return; }
+  if (s.guard) { const g = s.guard; g.rest = Math.max(0, g.rest - dt); if (s.ball.owner >= 0 && s.ball.owner !== g.owner) { g.owner = s.ball.owner; g.me = 5 + g.owner; } }
+  if (s.scored !== null) { s.scored -= dt; moveBall(s, dt); if (!s.free) { moveSupport(s, dt); moveDefense(s, dt); } if (s.scored <= 0) { s.ball.z = Math.max(0.12, s.ball.z); end(s, 'made', s.shot!.by, s.shot!.points, s.shot!.fouled ? 1 : 0, s.shot!.fouled ? s.shot!.foe : -1); } return; }
   const c = s.ball.state === 'held' ? s.players[s.ball.owner]! : null;
   if (c) {
     moveHandler(s, c, dt);
     // Holding on too long lets it go anyway, badly.
     if (s.meter && s.meter.t >= 1) letGo(s, c, 1);
-    if (s.ball.state === 'held' && !bump(s, c)) reachIn(s, c, dt);
+    if (s.ball.state === 'held' && !s.free && !bump(s, c)) reachIn(s, c, dt);
   } else moveBall(s, dt);
-  if (s.outcome) return;
+  if (s.outcome || s.free) return;
   moveSupport(s, dt); moveDefense(s, dt);
   if (s.ball.state !== 'shot' && s.ball.state !== 'net') s.shotClock = Math.max(0, s.shotClock - dt);
   // A shot already in the air still counts.

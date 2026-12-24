@@ -1,7 +1,7 @@
 /** Player preferences. Kept on this device; nothing sensitive is stored. */
-export interface Settings { aim: number; magnet: number; aimSpeed: number; circles: boolean }
-export const DEFAULTS: Settings = { aim: 1, magnet: 2, aimSpeed: 0.25, circles: true };
-export const LIMITS = { aim: { min: 0.5, max: 2, step: 0.1 }, magnet: { min: 0, max: 2.5, step: 0.5 }, aimSpeed: { min: 0.05, max: 1, step: 0.05 } } as const;
+export interface Settings { aim: number; magnet: number; aimSpeed: number; circles: boolean; quarter: number }
+export const DEFAULTS: Settings = { aim: 1, magnet: 2, aimSpeed: 0.25, circles: true, quarter: 2 };
+export const LIMITS = { aim: { min: 0.5, max: 2, step: 0.1 }, magnet: { min: 0, max: 2.5, step: 0.5 }, aimSpeed: { min: 0.05, max: 1, step: 0.05 }, quarter: { min: 1, max: 3, step: 1 } } as const;
 const SWITCHES = ['circles'] as const;
 type SliderKey = keyof typeof LIMITS;
 const SLIDERS = Object.keys(LIMITS) as SliderKey[];
@@ -22,7 +22,7 @@ export function loadSettings(): Settings { try { return parseSettings(localStora
 function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* see above */ } }
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
-const LABELS: Record<SliderKey, (v: number) => string> = { aim: percent, magnet: (v) => (v === 0 ? 'Off' : `${v} m`), aimSpeed: percent };
+const LABELS: Record<SliderKey, (v: number) => string> = { aim: percent, magnet: (v) => (v === 0 ? 'Off' : `${v} m`), aimSpeed: percent, quarter: (v) => `${v} ${v === 1 ? 'minute' : 'minutes'}` };
 
 /** Connects the settings dialog. `changed` runs on every adjustment. */
 export function bindSettings(dialog: HTMLDialogElement, settings: Settings, changed: () => void) {

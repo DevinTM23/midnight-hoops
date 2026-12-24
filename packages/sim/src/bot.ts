@@ -12,9 +12,10 @@ export const createBot = (seed: number): Bot => ({ rng: createRng(seed), owner: 
 const worth = (s: PlayState, p: Player) => (jumperChance(s, p, TUNE.green) - (isThree(p) ? 0.165 : 0.2)) * (isThree(p) ? 3 : 2);
 export function botInputs(bot: Bot, s: PlayState): PlayInput[] {
   const c = handler(s), act = (action: PlayInput['action'], x = 0, y = 0): PlayInput[] => [{ tick: s.tick, action, x, y }];
-  if (!c || s.scored !== null) { bot.owner = -1; return []; }
+  if (!c || s.scored !== null) { bot.owner = -1; bot.wait = 0; return []; }
   if (s.meter) return s.meter.t >= bot.let ? act('release') : [];
   const shoot = () => { const slack = 0.39 - 0.018 * c.skill.shooting; bot.let = clamp(TUNE.green + (nextFloat(bot.rng) + nextFloat(bot.rng) - 1) * slack, 0.1, 0.99); return act('gather'); };
+  if (s.free) { if (++bot.wait < 45) return []; bot.wait = 0; return shoot(); }
   const kind = finishKind(s, c);
   if (kind && (finishChance(s, c, kind) > 0.5 - clamp((12 - s.shotClock) * 0.02, 0, 0.2) || s.shotClock < 3)) return shoot();
   if (bot.owner !== c.id) { bot.owner = c.id; bot.wait = Math.floor(contest(s, c) < 0.45 && toHoop(c) < 9 ? range(bot.rng, 4, 14) : range(bot.rng, 22, 55)); }
